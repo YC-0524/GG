@@ -210,7 +210,7 @@ public class ProfileController {
     @PostMapping("/{userID}/block")
     public String blockUser(
         @CurrentUser User user,
-        @RequestParam("userID") Long blockedID
+        @PathVariable("userID") Long blockedID
     ) {
         Optional<User> blockedOption = userRepository.findById(blockedID);
         if (blockedOption.isEmpty()) {
