@@ -207,6 +207,26 @@ public class ProfileController {
     private String formatNextAvatarChange(User user) {
         Instant next = user.getNextAvatarChangeAt();
         return next == null ? null : AVATAR_DATE_FORMAT.format(next);
+    // Blocks the provided USER ID, not the current user
+    @PostMapping("/{userID}/block")
+    public String blockUser(
+        @CurrentUser User user,
+        @RequestParam("userID") Long blockedID
+    ) {
+        Optional<User> blockedOption = userRepository.findById(blockedID);
+        if (blockedOption.isEmpty()) {
+            return "redirect:/dashboard?error=Must block an actual user";
+        }
+
+        User blockedUser = blockedOption.get();
+        if (blockedUser.getId() == user.getId()) {
+            return "redirect:/dashboard?error=Can't block yourself";
+        }
+
+        user.blockUser(blockedUser.getId());
+        userRepository.save(user);
+
+        return "redirect:/dashboard?message=Blocked " + blockedUser.getUsername();
     }
 
     @GetMapping("/search")
