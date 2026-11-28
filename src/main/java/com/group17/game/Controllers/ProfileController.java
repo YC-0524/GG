@@ -25,17 +25,51 @@ import com.group17.game.Models.UserRepository;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 
+// US 43
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+import org.springframework.web.util.UriUtils;
+
+import com.group17.game.Utilities.UsernamePolicy;
+
+// US 44
+import java.time.Duration;
+
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.group17.game.Models.ProfilePicture;
+import com.group17.game.Models.ProfilePictureRepository;
+import com.group17.game.Utilities.AvatarImages;
+import com.group17.game.Utilities.AvatarImages.InvalidAvatarException;
+
+
 @Controller
 @RequestMapping("/profile") // prefixes /profile to other routes in here
 public class ProfileController {
+    static final DateTimeFormatter USERNAME_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter AVATAR_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a", Locale.ENGLISH).withZone(ZoneId.systemDefault());
+
     private final UserRepository userRepository;
     private final GameEntryRepository gameEntryRepository;
     private final ProfileTagRepository profileTagRepository;
+    private final ProfilePictureRepository profilePictureRepository;
 
-    public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo, ProfileTagRepository profileTagRepository) {
+    public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
+            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
+        this.profilePictureRepository = profilePictureRepository;
     }
 
     @GetMapping("/me")
@@ -78,6 +112,103 @@ public class ProfileController {
         return "redirect:" + referer;
     }
 
+    @PostMapping("/me/username")
+    public String changeUsername(@RequestParam String username, @CurrentUser User user) {
+        String newUsername = username.trim();
+        Instant now = Instant.now();
+
+        if (!user.canChangeUsername(now)) {
+            return usernameError(user, "You can't change your username yet.");
+        }
+
+        Optional<String> problem = UsernamePolicy.validate(newUsername);
+        if (problem.isPresent()) {
+            return usernameError(user, problem.get());
+        }
+
+        if (newUsername.equals(user.getUsername())) {
+            return usernameError(user, "That's already your username.");
+        }
+
+        if (userRepository.existsByUsernameIgnoreCaseAndIdNot(newUsername, user.getId())) {
+            return usernameError(user, "That username is already taken.");
+        }
+
+        user.setUsername(newUsername);
+        user.setUsernameChangedAt(now);
+        userRepository.save(user);
+
+        return "redirect:/profile/" + user.getId() + "?usernameChanged";
+    }
+
+    private String usernameError(User user, String message) {
+        return "redirect:/profile/" + user.getId() + "?usernameError="
+                + UriUtils.encodeQueryParam(message, StandardCharsets.UTF_8);
+    }
+
+    private String formatNextUsernameChange(User user) {
+        Instant next = user.getNextUsernameChangeAt();
+        return next == null ? null : USERNAME_DATE_FORMAT.format(next);
+    }
+
+    @PostMapping("/me/avatar")
+    @Transactional
+    public String changeAvatar(@RequestParam(name = "avatar", required = false) MultipartFile file,
+            @CurrentUser User user) {
+        Instant now = Instant.now();
+
+        if (!user.canChangeAvatar(now)) {
+            return avatarError(user, "You can only change your profile picture once a day.");
+        }
+
+        if (file == null || file.isEmpty()) {
+            return avatarError(user, AvatarImages.EMPTY);
+        }
+
+        byte[] image;
+        try {
+            image = AvatarImages.process(file.getBytes());
+        } catch (InvalidAvatarException e) {
+            return avatarError(user, e.getMessage());
+        } catch (java.io.IOException e) {
+            return avatarError(user, AvatarImages.UNREADABLE);
+        }
+
+        ProfilePicture picture = profilePictureRepository.findById(user.getId())
+                .orElseGet(() -> new ProfilePicture(user.getId(), image, now));
+        picture.setImage(image);
+        picture.setUpdatedAt(now);
+        profilePictureRepository.save(picture);
+
+        // the ?v= part makes browsers fetch the new picture instead of a cached old one
+        user.setAvatar("/profile/" + user.getId() + "/avatar?v=" + now.getEpochSecond());
+        user.setAvatarChangedAt(now);
+        userRepository.save(user);
+
+        return "redirect:/profile/" + user.getId() + "?avatarChanged";
+    }
+
+    @GetMapping("/{userID}/avatar")
+    public ResponseEntity<byte[]> getAvatar(@PathVariable("userID") long userID) {
+        return profilePictureRepository.findById(userID)
+                .map(picture -> ResponseEntity.ok()
+                        .contentType(MediaType.IMAGE_PNG)
+                        // short, so a picture a moderator removed doesn't stay cached for long
+                        .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
+                        .body(picture.getImage()))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    private String avatarError(User user, String message) {
+        return "redirect:/profile/" + user.getId() + "?avatarError="
+                + UriUtils.encodeQueryParam(message, StandardCharsets.UTF_8);
+    }
+
+    private String formatNextAvatarChange(User user) {
+        Instant next = user.getNextAvatarChangeAt();
+        return next == null ? null : AVATAR_DATE_FORMAT.format(next);
+    }
+
     @GetMapping("/search")
     public String searchProfile(
             Model model,
@@ -118,7 +249,12 @@ public class ProfileController {
         model.addAttribute("games", gameEntryRepository.findByUserIdOrderByGameNameAsc(userID));
         model.addAttribute("tags", profileTagRepository.findAllByUserId(userID));
         // Only the owner gets a link to edit their list
-        model.addAttribute("isOwner", user != null && user.getId() == userID);
+        boolean isOwner = user != null && user.getId() == userID;
+        model.addAttribute("isOwner", isOwner);
+        model.addAttribute("nextUsernameChange", isOwner ? formatNextUsernameChange(user) : null);
+        model.addAttribute("canChangeUsername", isOwner && user.canChangeUsername(Instant.now()));
+        model.addAttribute("nextAvatarChange", isOwner ? formatNextAvatarChange(user) : null);
+        model.addAttribute("canChangeAvatar", isOwner && user.canChangeAvatar(Instant.now()));
         return "profile";
     }
 
