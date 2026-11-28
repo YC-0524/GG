@@ -23,6 +23,7 @@ import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.AccessService;
+import com.group17.game.Utilities.MatchService;
 
 
 @Controller 
@@ -35,10 +36,11 @@ public class AdminController {
     private final PlayerLikeRepository playerLikeRepository;
     private final GameEntryRepository gameEntryRepository;
     private final SosPostRepository sosPostRepository;
+    private final MatchService matchService;
 
-    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, 
+    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        SosPostRepository sosPostRepository) {
+        MatchService matchService, SosPostRepository sosPostRepository) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
@@ -46,6 +48,7 @@ public class AdminController {
         this.playerLikeRepository = playerLikeRepository;
         this.gameEntryRepository = gameEntryRepository;
         this.sosPostRepository = sosPostRepository;
+        this.matchService = matchService;
     }
 
     // suspends user
@@ -124,6 +127,8 @@ public class AdminController {
         requestRepository.deleteByTargetUserId(id);
         playerLikeRepository.deleteBySenderId(id);
         playerLikeRepository.deleteByTargetId(id);
+        // their matches and chat messages (Epic D)
+        matchService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
         sosPostRepository.deleteByAuthorId(id);
 
