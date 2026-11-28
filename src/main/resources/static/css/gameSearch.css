@@ -3,6 +3,18 @@
     max-width: 40rem;
 }
 
+.game-search-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.game-search-actions .game-search {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
 .game-search {
     position: relative;
     margin: 0;
@@ -145,32 +157,6 @@
 
 .form-message.error {
     color: #ff8a9a;
-}
-
-.game-players {
-    margin-top: 1.5rem;
-}
-
-.game-players h3 {
-    margin: 0 0 0.5rem;
-}
-
-.game-players ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-}
-
-.game-players li {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.game-players li span {
-    color: var(--muted-text);
 }
 
 .visually-hidden {

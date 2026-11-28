@@ -2,6 +2,7 @@ package com.group17.game.Controllers;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -11,6 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+
+import com.group17.game.DTOs.GamePlayer;
+import com.group17.game.Models.ActivityStatus;
+import com.group17.game.Models.ProfileTag;
+import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.ProfileTagType;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +55,7 @@ class GameSearchTests {
     @Autowired GameEntryRepository entries;
     @Autowired CatalogGameRepository catalogGames;
     @Autowired GameRequestRepository gameRequests;
+    @Autowired ProfileTagRepository profileTags;
 
     private User register(String name) {
         return users.saveAndFlush(new User(name, name + "@example.com", "a".repeat(64)));
@@ -58,8 +66,9 @@ class GameSearchTests {
                 List.of(new SimpleGrantedAuthority("ROLE_USER")));
     }
 
+    // Opens the game's own page, which is what picking a game does (US 22)
     private void view(User user, MockHttpSession session, String game) throws Exception {
-        mockMvc.perform(get("/search").param("game", game).session(session)
+        mockMvc.perform(get("/search/" + GameSearchController.slug(game)).session(session)
                 .with(authentication(login(user))))
                 .andExpect(status().isOk());
     }
@@ -105,7 +114,9 @@ class GameSearchTests {
     @Test
     void recommendationsPreferSimilarGenresAndExcludeRecentGames() throws Exception {
         User player = register("Player");
-        mockMvc.perform(get("/search").param("game", "Valorant")
+        MockHttpSession session = new MockHttpSession();
+        view(player, session, "Valorant");
+        mockMvc.perform(get("/search").session(session)
                 .with(authentication(login(player))))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("recommendedGames",
@@ -128,15 +139,24 @@ class GameSearchTests {
     }
 
     @Test
-    void unknownGameShowsNoGamesFound() throws Exception {
+    void unknownGameShowsDedicatedPage() throws Exception {
         User player = register("Player");
         mockMvc.perform(get("/search").param("game", "Tetris").with(authentication(login(player))))
-                .andExpect(model().attribute("error", "No games found"))
-                .andExpect(model().attribute("recentGames", List.of()));
+                .andExpect(model().attribute("missingGame", "Tetris"))
+                .andExpect(content().string(containsString("<h2>Game not found</h2>")));
+    }
+
+    // US 22
+    @Test
+    void pickingAGameOpensItsPage() throws Exception {
+        User player = register("Player");
+        mockMvc.perform(get("/search").param("game", "overwatch 2").with(authentication(login(player))))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/search/overwatch-2"));
     }
 
     @Test
-    void pickedGameListsOtherPlayersWhoShowInMatches() throws Exception {
+    void gamePageListsOtherPlayersWithRankTagsAndStatus() throws Exception {
         User player = register("Player");
         User friend = register("Friend");
         User ghost = register("Ghost");
@@ -145,12 +165,148 @@ class GameSearchTests {
         GameEntry hidden = new GameEntry(ghost, "Valorant", "Iron 1");
         hidden.setSearchable(false);
         entries.saveAndFlush(hidden);
+        profileTags.saveAllAndFlush(List.of(
+                new ProfileTag(friend.getId(), "Competitive", ProfileTagType.PLAYSTYLE),
+                new ProfileTag(ghost.getId(), "No Mic", ProfileTagType.MIC)));
 
-        mockMvc.perform(get("/search").param("game", "Valorant").with(authentication(login(player))))
+        mockMvc.perform(get("/search/valorant").with(authentication(login(player))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("game", "Valorant"))
+                .andExpect(model().attribute("tagOptions", List.of("Competitive")))
+                .andExpect(content().string(containsString("Players (1)")))
                 .andExpect(content().string(containsString("Friend")))
                 .andExpect(content().string(containsString("Gold 2")))
-                .andExpect(content().string(not(containsString("Iron 1"))))
-                .andExpect(content().string(not(containsString("Silver 1"))));
+                .andExpect(content().string(containsString("Competitive")))
+                .andExpect(content().string(containsString("class=\"activity-status\"")))
+                .andExpect(content().string(not(containsString("game-player-rank\">Iron 1</span>"))))
+                .andExpect(content().string(not(containsString("game-player-rank\">Silver 1</span>"))));
+    }
+
+    @Test
+    void gamePageListsOnlinePlayersFirst() throws Exception {
+        User player = register("Player");
+        User away = register("Away");
+        User sleeping = register("Asleep");
+        User online = register("Zed");
+        away.setActivityStatus(ActivityStatus.AFK);
+        sleeping.setActivityStatus(ActivityStatus.OFFLINE);
+        users.saveAllAndFlush(List.of(away, sleeping));
+        entries.save(new GameEntry(away, "Valorant", "Gold 1"));
+        entries.save(new GameEntry(sleeping, "Valorant", "Gold 2"));
+        entries.saveAndFlush(new GameEntry(online, "Valorant", "Gold 3"));
+
+        Object rows = mockMvc.perform(get("/search/valorant").with(authentication(login(player))))
+                .andReturn().getModelAndView().getModel().get("players");
+        List<String> order = ((List<?>) rows).stream()
+                .map(row -> ((GamePlayer) row).getPlayer().getUsername()).toList();
+        assertEquals(List.of("Zed", "Away", "Asleep"), order);
+    }
+
+    @Test
+    void gamePageFiltersPlayersByTagRankAndStatus() throws Exception {
+        User viewer = register("Viewer");
+        User matching = register("MatchingPlayer");
+        User otherTag = register("OtherTagPlayer");
+        User otherRank = register("OtherRankPlayer");
+        User offline = register("OfflinePlayer");
+        offline.setActivityStatus(ActivityStatus.OFFLINE);
+        users.saveAndFlush(offline);
+        entries.saveAllAndFlush(List.of(
+                new GameEntry(matching, "Valorant", "Gold 2"),
+                new GameEntry(otherTag, "Valorant", "Gold 2"),
+                new GameEntry(otherRank, "Valorant", "Silver 1"),
+                new GameEntry(offline, "Valorant", "Gold 2")));
+        profileTags.saveAllAndFlush(List.of(
+                new ProfileTag(matching.getId(), "Casual", ProfileTagType.PLAYSTYLE),
+                new ProfileTag(otherTag.getId(), "Competitive", ProfileTagType.PLAYSTYLE),
+                new ProfileTag(otherRank.getId(), "Casual", ProfileTagType.PLAYSTYLE),
+                new ProfileTag(offline.getId(), "Casual", ProfileTagType.PLAYSTYLE)));
+
+        mockMvc.perform(get("/search/valorant").param("tag", "casual")
+                .param("rank", "Gold 2").param("status", "online")
+                .with(authentication(login(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedTags", List.of("Casual")))
+                .andExpect(model().attribute("selectedRanks", List.of("Gold 2")))
+                .andExpect(model().attribute("selectedStatuses", List.of("ONLINE")))
+                .andExpect(model().attribute("tagOptions", List.of("Casual", "Competitive")))
+                .andExpect(content().string(containsString("Players (1)")))
+                .andExpect(content().string(containsString("MatchingPlayer")))
+                .andExpect(content().string(not(containsString("OtherTagPlayer"))))
+                .andExpect(content().string(not(containsString("OtherRankPlayer"))))
+                .andExpect(content().string(not(containsString("OfflinePlayer"))))
+                .andExpect(content().string(containsString("href=\"/search/valorant\">Reset filters")));
+
+        mockMvc.perform(get("/search/valorant").param("tag", "Casual", "Competitive")
+                .param("rank", "Gold 2", "Silver 1").param("status", "ONLINE", "OFFLINE")
+                .with(authentication(login(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedTags", List.of("Casual", "Competitive")))
+                .andExpect(model().attribute("selectedStatuses", List.of("ONLINE", "OFFLINE")))
+                .andExpect(content().string(containsString("Players (4)")));
+
+        mockMvc.perform(get("/search/valorant").param("status", "AFK")
+                .with(authentication(login(viewer))))
+                .andExpect(content().string(containsString("No players match these filters.")))
+                .andExpect(content().string(not(containsString("No other players have listed this game yet."))));
+
+        mockMvc.perform(get("/search/valorant").param("status", "invalid")
+                .with(authentication(login(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedStatuses", List.of()))
+                .andExpect(content().string(containsString("Players (4)")));
+
+        mockMvc.perform(get("/search/valorant").with(authentication(login(viewer))))
+                .andExpect(content().string(containsString("Players (4)")));
+    }
+
+    @Test
+    void tagFiltersMatchEveryCategoryButAnyTagWithinOne() throws Exception {
+        User viewer = register("Viewer");
+        User fpsWithMic = register("FpsMicPlayer");
+        User micOnly = register("MicOnlyPlayer");
+        User fpsNoMic = register("FpsNoMicPlayer");
+        User duo = register("DuoPlayer");
+        User trio = register("TrioPlayer");
+        entries.saveAllAndFlush(List.of(
+                new GameEntry(fpsWithMic, "Valorant", "Gold 2"),
+                new GameEntry(micOnly, "Valorant", "Gold 2"),
+                new GameEntry(fpsNoMic, "Valorant", "Gold 2"),
+                new GameEntry(duo, "Valorant", "Gold 2"),
+                new GameEntry(trio, "Valorant", "Gold 2")));
+        profileTags.saveAllAndFlush(List.of(
+                new ProfileTag(fpsWithMic.getId(), "FPS", ProfileTagType.GENRE),
+                new ProfileTag(fpsWithMic.getId(), "Mic", ProfileTagType.MIC),
+                new ProfileTag(micOnly.getId(), "Mic", ProfileTagType.MIC),
+                new ProfileTag(fpsNoMic.getId(), "FPS", ProfileTagType.GENRE),
+                new ProfileTag(fpsNoMic.getId(), "No Mic", ProfileTagType.MIC),
+                new ProfileTag(duo.getId(), "Duo", ProfileTagType.GROUP_SIZE),
+                new ProfileTag(trio.getId(), "Trio", ProfileTagType.GROUP_SIZE)));
+
+        // Different categories: the player needs both
+        mockMvc.perform(get("/search/valorant").param("tag", "FPS", "Mic")
+                .with(authentication(login(viewer))))
+                .andExpect(content().string(containsString("Players (1)")))
+                .andExpect(content().string(containsString("FpsMicPlayer")))
+                .andExpect(content().string(not(containsString("MicOnlyPlayer"))))
+                .andExpect(content().string(not(containsString("FpsNoMicPlayer"))));
+
+        // Same category: either one is enough
+        mockMvc.perform(get("/search/valorant").param("tag", "Duo", "Trio")
+                .with(authentication(login(viewer))))
+                .andExpect(content().string(containsString("Players (2)")))
+                .andExpect(content().string(containsString("DuoPlayer")))
+                .andExpect(content().string(containsString("TrioPlayer")));
+    }
+
+    @Test
+    void gamePageWithNoPlayersHasNoTagOptions() throws Exception {
+        User player = register("Player");
+        mockMvc.perform(get("/search/minecraft").with(authentication(login(player))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("players", List.of()))
+                .andExpect(model().attribute("tagOptions", List.of()))
+                .andExpect(content().string(containsString("No other players have listed this game yet")));
     }
 
     @Test
@@ -166,12 +322,11 @@ class GameSearchTests {
         User player = register("Player");
         mockMvc.perform(get("/search").param("game", "Stardew Valley").with(authentication(login(player))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("error", "No games found"))
-                .andExpect(model().attribute("requestGameName", "Stardew Valley"))
+                .andExpect(model().attribute("missingGame", "Stardew Valley"))
+                .andExpect(model().attribute("requestPending", false))
                 .andExpect(content().string(containsString("/game-requests/new?gameName=Stardew%20Valley")))
                 .andExpect(content().string(containsString("from=search")))
-                // The typed name stays in the box, so the open dropdown shows "Request this game" too
-                .andExpect(content().string(containsString("value=\"Stardew Valley\"")));
+                .andExpect(content().string(containsString("Would you like this game to be added?")));
     }
 
     @Test
@@ -182,11 +337,9 @@ class GameSearchTests {
 
         mockMvc.perform(get("/search").param("game", "stardew valley").with(authentication(login(player))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("pendingRequestGame", "stardew valley"))
-                .andExpect(model().attributeDoesNotExist("requestGameName"))
-                .andExpect(model().attribute("pendingRequests", List.of("stardew valley")))
-                .andExpect(content().string(containsString("is already waiting for a moderator")))
-                .andExpect(content().string(containsString("data-pending-requests=\"stardew valley\"")));
+                .andExpect(model().attribute("requestPending", true))
+                .andExpect(content().string(containsString("A request for this game is already pending.")))
+                .andExpect(content().string(not(containsString("Would you like this game to be added?"))));
     }
 
     @Test
@@ -195,27 +348,27 @@ class GameSearchTests {
         catalogGames.saveAndFlush(new CatalogGame("Stardew Valley"));
 
         mockMvc.perform(get("/search").param("game", "stardew valley").with(authentication(login(player))))
+                .andExpect(redirectedUrl("/search/stardew-valley"));
+        mockMvc.perform(get("/search/stardew-valley").with(authentication(login(player))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("selectedGame", "Stardew Valley"))
-                .andExpect(model().attributeDoesNotExist("requestGameName"));
+                .andExpect(model().attribute("game", "Stardew Valley"));
     }
 
     @Test
-    void gameLinkRedirectsToSearch() throws Exception {
+    void unknownGameLinkFallsBackToSearch() throws Exception {
         User player = register("Player");
         mockMvc.perform(get("/search/stardew-valley").with(authentication(login(player))))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/search?game=stardew%20valley"));
     }
 
-    // US 26-27 (from Sorosh's branch; the JavaScript-text check now checks the rendered link)
     @Test
-    void unknownGameSearchOffersRequestLink() throws Exception {
+    void searchPageOffersDirectRequestLink() throws Exception {
         User player = register("Player");
-        mockMvc.perform(get("/search").param("game", "Stardew Valley").with(authentication(login(player))))
+        mockMvc.perform(get("/search").with(authentication(login(player))))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"game-request-link\"")))
                 .andExpect(content().string(containsString("Request this game")))
-                .andExpect(content().string(containsString("Request Stardew Valley")));
+                .andExpect(content().string(containsString("href=\"/game-requests/new?from=search\">Request a game")));
     }
 }

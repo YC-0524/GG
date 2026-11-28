@@ -1,11 +1,14 @@
 package com.group17.game.Controllers;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -14,11 +17,16 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.group17.game.Utilities.GameCatalog;
 import com.group17.game.Utilities.AvailableGameCatalog;
 
+import com.group17.game.DTOs.GamePlayer;
+import com.group17.game.DTOs.PlayerCard;
+import com.group17.game.Models.ActivityStatus;
 import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.User;
 import com.group17.game.Models.GameEntry;
 import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.GameRequestRepository;
+import com.group17.game.Models.ProfileTag;
+import com.group17.game.Models.ProfileTagRepository;
 import com.group17.game.Models.RequestStatus;
 
 import jakarta.servlet.http.HttpSession;
@@ -39,13 +47,15 @@ public class GameSearchController {
     private final GameEntryRepository gameEntryRepository;
     private final AvailableGameCatalog availableGameCatalog;
     private final GameRequestRepository gameRequestRepository;
+    private final ProfileTagRepository profileTagRepository;
 
     public GameSearchController(GameEntryRepository gameEntryRepository, AvailableGameCatalog availableGameCatalog,
-            GameRequestRepository gameRequestRepository)
+            GameRequestRepository gameRequestRepository, ProfileTagRepository profileTagRepository)
     {
         this.gameEntryRepository = gameEntryRepository;
         this.availableGameCatalog = availableGameCatalog;
         this.gameRequestRepository = gameRequestRepository;
+        this.profileTagRepository = profileTagRepository;
     }
 
     @GetMapping("")
@@ -59,25 +69,18 @@ public class GameSearchController {
             Optional<String> game = availableGameCatalog.findGame(gameName);
             if (game.isPresent())
             {
-                remember(recent, game.get());
-                session.setAttribute(RECENT_GAMES, recent);
-                model.addAttribute("selectedGame", game.get());
-                model.addAttribute("players", playersFor(game.get(), user));
+                // Picking a game opens its own page (US 22)
+                return "redirect:/search/" + slug(game.get());
             }
 
             else
             {
-                // Not in the catalogue yet: offer to request it, unless a request is already waiting (US 26-27)
                 String typed = gameName.strip();
-                model.addAttribute("error", "No games found");
-                if (gameRequestRepository.existsByGameNameIgnoreCaseAndStatus(typed, RequestStatus.PENDING))
-                {
-                    model.addAttribute("pendingRequestGame", typed);
-                }
-                else
-                {
-                    model.addAttribute("requestGameName", typed);
-                }
+                model.addAttribute("user", user);
+                model.addAttribute("missingGame", typed);
+                model.addAttribute("requestPending",
+                        gameRequestRepository.existsByGameNameIgnoreCaseAndStatus(typed, RequestStatus.PENDING));
+                return "gameNotFound";
             }
         }
 
@@ -102,13 +105,96 @@ public class GameSearchController {
         return "search";
     }
 
-    // Friendly links like /search/stardew-valley go to the normal search for that game.
+    // A game's own page, e.g. /search/overwatch-2, listing the players who play it (US 22).
     @GetMapping("/{slug}")
-    public String searchBySlug(@PathVariable("slug") String slug)
+    public String showGamePage(@PathVariable("slug") String slug,
+            @RequestParam(name = "tag", defaultValue = "") List<String> tag,
+            @RequestParam(name = "rank", defaultValue = "") List<String> rank,
+            @RequestParam(name = "status", defaultValue = "") List<String> status,
+            Model model, @CurrentUser User user, HttpSession session)
     {
-        String gameName = slug.replace('-', ' ').strip();
-        return "redirect:" + UriComponentsBuilder.fromPath("/search")
-                .queryParam("game", gameName).encode().build().toUriString();
+        Map<String, List<String>> catalog = availableGameCatalog.all();
+        Set<String> allGames = catalog.keySet();
+        String wanted = slug.toLowerCase(Locale.ROOT);
+        Optional<String> game = allGames.stream().filter(name -> slug(name).equals(wanted)).findFirst();
+
+        if (game.isEmpty())
+        {
+            // Not a game we have: the normal search shows "No games found" and offers to request it.
+            String gameName = slug.replace('-', ' ').strip();
+            return "redirect:" + UriComponentsBuilder.fromPath("/search")
+                    .queryParam("game", gameName).encode().build().toUriString();
+        }
+
+        List<String> recent = recentGames(session, allGames);
+        remember(recent, game.get());
+        session.setAttribute(RECENT_GAMES, recent);
+
+        model.addAttribute("user", user);
+        model.addAttribute("game", game.get());
+        model.addAttribute("genres", GameCatalog.genres(game.get()));
+        List<GamePlayer> allPlayers = playersFor(game.get(), user);
+        List<String> tags = allPlayers.stream()
+                .flatMap(row -> row.getPlayer().getTags().stream())
+                .map(ProfileTag::getTag)
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        List<String> ranks = new ArrayList<>();
+        ranks.add(GameCatalog.UNRANKED);
+        ranks.addAll(catalog.get(game.get()));
+
+        List<String> selectedTags = validFilters(tag, tags);
+        List<String> selectedRanks = validFilters(rank, ranks);
+        List<String> selectedStatuses = validFilters(status, List.of("ONLINE", "AFK", "OFFLINE"));
+
+        // Tags in the same category are alternatives (Duo or Trio); every category picked must match (FPS and Mic).
+        Collection<List<String>> tagGroups = selectedTags.stream()
+                .collect(Collectors.groupingBy(GameSearchController::tagCategory))
+                .values();
+
+        List<GamePlayer> players = allPlayers.stream()
+                .filter(row -> tagGroups.stream().allMatch(group -> row.getPlayer().getTags().stream()
+                        .anyMatch(profileTag -> group.contains(profileTag.getTag()))))
+                .filter(row -> selectedRanks.isEmpty() || selectedRanks.contains(row.getRank()))
+                .filter(row -> selectedStatuses.isEmpty() || (row.getPlayer().getActivityStatus() != null
+                        && selectedStatuses.contains(row.getPlayer().getActivityStatus().name())))
+                .toList();
+
+        model.addAttribute("players", players);
+        model.addAttribute("hasPlayers", !allPlayers.isEmpty());
+        model.addAttribute("tagOptions", tags);
+        model.addAttribute("rankOptions", ranks);
+        model.addAttribute("selectedTags", selectedTags);
+        model.addAttribute("selectedRanks", selectedRanks);
+        model.addAttribute("selectedStatuses", selectedStatuses);
+        model.addAttribute("gameSlug", slug(game.get()));
+        return "game";
+    }
+
+    private static String tagCategory(String tag)
+    {
+        return ProfileTag.ALLOWED_TAGS.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(tag))
+                .map(entry -> entry.getKey().name())
+                .findFirst()
+                .orElse(tag);
+    }
+
+    private List<String> validFilters(List<String> inputs, List<String> options)
+    {
+        List<String> values = inputs.stream().map(String::strip).toList();
+        return options.stream()
+                .filter(option -> values.stream().anyMatch(option::equalsIgnoreCase))
+                .toList();
+    }
+
+    // "Overwatch 2" -> "overwatch-2", used in the game page's address.
+    static String slug(String game)
+    {
+        return game.strip().toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-|-$", "");
     }
 
     private List<String> recentGames(HttpSession session, Set<String> allGames)
@@ -146,10 +232,38 @@ public class GameSearchController {
         }
     }
 
-    // Other Players who listed this game and left "Show In Matches" on
-    private List<GameEntry> playersFor(String game, User user)
+    // Other players who listed this game and left "Show In Matches" on, with their rank, tags and status.
+    // Online players come first, then AFK, then offline, so teammates who can play now are at the top.
+    private List<GamePlayer> playersFor(String game, User user)
     {
-        return gameEntryRepository.findByGameNameAndSearchableTrue(game).stream().filter(entry -> entry.getUser().getId() != user.getId()).toList();
+        List<GameEntry> entries = gameEntryRepository.findByGameNameAndSearchableTrue(game).stream()
+                .filter(entry -> entry.getUser().getId() != user.getId())
+                .toList();
+        if (entries.isEmpty())
+        {
+            return List.of();
+        }
+
+        List<Long> playerIds = entries.stream().map(entry -> entry.getUser().getId()).toList();
+        Map<Long, List<ProfileTag>> tagsByPlayer = profileTagRepository.findAllByUserIdIn(playerIds).stream()
+                .collect(Collectors.groupingBy(ProfileTag::getUserID));
+
+        return entries.stream()
+                .map(entry -> {
+                    User player = entry.getUser();
+                    PlayerCard card = new PlayerCard(player.getId(), player.getUsername(), player.getAvatar(),
+                            player.getActivityStatus(),
+                            new ArrayList<>(tagsByPlayer.getOrDefault(player.getId(), List.of())), null);
+                    return new GamePlayer(card, entry.getRank());
+                })
+                .sorted(Comparator.comparingInt((GamePlayer row) -> statusOrder(row.getPlayer().getActivityStatus()))
+                        .thenComparing(row -> row.getPlayer().getUsername(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private int statusOrder(ActivityStatus status)
+    {
+        return status == null ? ActivityStatus.values().length : status.ordinal();
     }
     
 }
