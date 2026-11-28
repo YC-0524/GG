@@ -37,6 +37,15 @@ public final class SosPolicy {
         return List.copyOf(tags);
     }
 
+    public static Optional<SosType> parseType(String type) {
+        if (type == null || type.isBlank()) return Optional.empty();
+        try {
+            return Optional.of(SosType.valueOf(type.strip()));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
     // returns the first problem, or empty if the post is fine
     public static Optional<String> validate(SosType type, String title, String details, List<String> hashtags) {
         if (title == null || title.isBlank()) {

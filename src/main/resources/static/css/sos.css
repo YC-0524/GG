@@ -1,8 +1,71 @@
-/* SOS Hub (US 51).
-   The page layout, form fields and card box come from gameRequest.css,
-   and buttons, links and focus outlines from style.css and common.css. */
+.sos-content {
+    flex: 1;
+    min-width: 0;
+    max-width: 6;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    gap: 1rem;
+}
 
-/* Hub header: title on the left, New SOS on the right */
+.sos-content h2,
+.sos-intro {
+    margin: 0;
+}
+
+.sos-intro {
+    color: var(--muted-text);
+}
+
+.sos-form,
+.sos-card {
+    display: grid;
+    gap: 1rem;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--panel-background);
+}
+
+.sos-form .field {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.sos-form input:not([type="hidden"], [type="radio"]),
+.sos-form select,
+.sos-form textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
+    background: var(--page-background);
+}
+
+.sos-form textarea {
+    min-height: 6rem;
+    resize: vertical;
+}
+
+.sos-form :is(input, select, textarea):focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+.sos-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+}
+
+.sos-actions button {
+    background: var(--accent-color);
+    color: var(--page-background);
+    font-weight: 600;
+}
+
 .sos-header {
     display: flex;
     flex-wrap: wrap;
@@ -183,4 +246,20 @@
     border-color: var(--accent-color);
     background: rgb(183 154 255 / 15%);
     color: var(--accent-color);
+}
+
+@media (max-width: 640px) {
+    .sos-page {
+        flex-direction: column;
+    }
+
+    .sos-page .sidebar {
+        width: 100%;
+        height: auto;
+    }
+
+    .sos-content {
+        max-height: none;
+        overflow: visible;
+    }
 }

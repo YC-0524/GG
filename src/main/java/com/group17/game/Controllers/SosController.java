@@ -54,7 +54,7 @@ public class SosController {
     public String createPost(
             @CurrentUser User user,
             @RequestParam(required = false) String gameName,
-            @RequestParam(required = false) SosType type,
+            @RequestParam(required = false) String type,
             @RequestParam(required = false) String title,
             @RequestParam(required = false) String details,
             @RequestParam(required = false) String hashtags,
@@ -69,6 +69,7 @@ public class SosController {
         String cleanDetails = details == null ? "" : details.replace("\r\n", "\n").strip();
         List<String> tags = SosPolicy.parseHashtags(hashtags);
         Optional<String> game = availableGameCatalog.findGame(gameName);
+        SosType sosType = SosPolicy.parseType(type).orElse(null);
 
         Optional<String> problem;
         if (gameName == null || gameName.isBlank()) {
@@ -76,14 +77,14 @@ public class SosController {
         } else if (game.isEmpty()) {
             problem = Optional.of("Please choose a game from the catalogue.");
         } else {
-            problem = SosPolicy.validate(type, cleanTitle, cleanDetails, tags);
+            problem = SosPolicy.validate(sosType, cleanTitle, cleanDetails, tags);
         }
 
         if (problem.isPresent()) {
             redirect.addFlashAttribute("error", problem.get());
             // keep what the player typed so they don't lose it
             redirect.addFlashAttribute("gameName", gameName);
-            redirect.addFlashAttribute("type", type);
+            redirect.addFlashAttribute("type", sosType);
             redirect.addFlashAttribute("title", title);
             redirect.addFlashAttribute("details", details);
             redirect.addFlashAttribute("hashtags", hashtags);
@@ -91,7 +92,7 @@ public class SosController {
         }
 
         SosPost post = sosPostRepository.save(
-                new SosPost(user, game.get(), type, cleanTitle, cleanDetails, tags));
+                new SosPost(user, game.get(), sosType, cleanTitle, cleanDetails, tags));
 
         redirect.addFlashAttribute("success", "Your SOS has been posted.");
         return "redirect:/sos/" + post.getId();

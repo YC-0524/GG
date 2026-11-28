@@ -15,6 +15,7 @@ import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.PlayerLikeRepository;
 import com.group17.game.Models.RequestStatus;
+import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
@@ -33,15 +34,18 @@ public class AdminController {
     private final LoginConnectionRepository loginConnectionRepository;
     private final PlayerLikeRepository playerLikeRepository;
     private final GameEntryRepository gameEntryRepository;
+    private final SosPostRepository sosPostRepository;
 
     public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, 
-        LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository) {
+        LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
+        SosPostRepository sosPostRepository) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
         this.loginConnectionRepository = loginConnectionRepository;
         this.playerLikeRepository = playerLikeRepository;
         this.gameEntryRepository = gameEntryRepository;
+        this.sosPostRepository = sosPostRepository;
     }
 
     // suspends user
@@ -121,6 +125,7 @@ public class AdminController {
         playerLikeRepository.deleteBySenderId(id);
         playerLikeRepository.deleteByTargetId(id);
         gameEntryRepository.deleteByUserId(id);
+        sosPostRepository.deleteByAuthorId(id);
 
         userRepository.delete(target);
         return "redirect:/dashboard/admin";

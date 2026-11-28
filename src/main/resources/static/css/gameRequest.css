@@ -7,20 +7,15 @@
 }
 
 .game-request-content h2,
-.game-request-intro,
-.sos-content h2,
-.sos-intro {
+.game-request-intro {
     margin: 0;
 }
 
-.game-request-intro,
-.sos-intro {
+.game-request-intro {
     color: var(--muted-text);
 }
 
-.game-request-form,
-.sos-form,
-.sos-card {
+.game-request-form {
     display: grid;
     gap: 1rem;
     padding: clamp(1rem, 3vw, 1.5rem);
@@ -29,8 +24,7 @@
     background: var(--panel-background);
 }
 
-.game-request-form .field,
-.sos-form .field {
+.game-request-form .field {
     display: grid;
     gap: 0.35rem;
 }
@@ -41,10 +35,7 @@
 
 .game-request-form input:not([type="hidden"]),
 .game-request-form select,
-.game-request-form textarea, 
-.sos-form input:not([type="hidden"], [type="radio"]),
-.sos-form select,
-.sos-form textarea {
+.game-request-form textarea {
     width: 100%;
     min-width: 0;
     padding: 0.65rem 0.75rem;
@@ -55,47 +46,40 @@
     background: var(--page-background);
 }
 
-.game-request-form textarea, 
-.sos-form textarea {
+.game-request-form textarea {
     min-height: 6rem;
     resize: vertical;
 }
 
-.game-request-form :is(input, select, textarea):focus-visible,
-.sos-form :is(input, select, textarea):focus-visible {
+.game-request-form :is(input, select, textarea):focus-visible {
     outline: 2px solid var(--accent-color);
     outline-offset: 2px;
 }
 
-.game-request-actions,
-.sos-actions {
+.game-request-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem 1rem;
 }
 
-.game-request-actions button,
-.sos-actions button {
+.game-request-actions button {
     background: var(--accent-color);
     color: var(--page-background);
     font-weight: 600;
 }
 
 @media (max-width: 640px) {
-    .game-request-page,
-    .sos-page {
+    .game-request-page {
         flex-direction: column;
     }
 
-    .game-request-page .sidebar,
-    .sos-page .sidebar {
+    .game-request-page .sidebar {
         width: 100%;
         height: auto;
     }
 
-    .game-request-content,
-    .sos-content {
+    .game-request-content {
         max-height: none;
         overflow: visible;
     }
