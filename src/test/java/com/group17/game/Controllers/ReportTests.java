@@ -28,6 +28,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.group17.game.Helpers;
 import com.group17.game.DTOs.PlayerCard;
 import com.group17.game.DTOs.MatchViews.LikeResult;
+import com.group17.game.Models.ChatMessageRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserReport;
 import com.group17.game.Models.UserReportRepository;
@@ -49,6 +50,9 @@ public class ReportTests {
 
         @Autowired
         private MatchService matchService;
+
+        @Autowired 
+        private ChatMessageRepository messageRepository;
 
         @Autowired
         MockMvc mockMvc;
@@ -179,6 +183,7 @@ public class ReportTests {
                 matchService.sendMessage(likeResult.matchId(), toBlock.getId(), "TEST");
                 assertTrue(matchService.activeMatches(user.getId()).size() == 1);
                 assertTrue(matchService.activeMatches(toBlock.getId()).size() == 1);
+                assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 1);
 
                 mockMvc.perform(post("/profile/" + toBlock.getId() + "/block")
                                 .with(authentication(Helpers.login(user)))
@@ -190,6 +195,7 @@ public class ReportTests {
 
                 assertTrue(matchService.activeMatches(user.getId()).size() == 0);
                 assertTrue(matchService.activeMatches(toBlock.getId()).size() == 0);
+                assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 0);
 
                 // Blocked shouldn't see user's profile
                 mockMvc.perform(get("/profile/" + user.getId())

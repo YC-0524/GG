@@ -33,4 +33,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
               (select m.id from PlayerMatch m where m.userA.id = :userId or m.userB.id = :userId)
             """)
     void deleteAllForUser(@Param("userId") Long userId);
+
+    void deleteByPlayerMatchId(Long matchId);
 }
