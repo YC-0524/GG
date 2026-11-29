@@ -29,6 +29,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             + "where l.sender.id = :userId and l.target.id = u.id) "
             + "and not exists (select 1 from User me join me.blockedUsers b "
             + "where me.id = :userId and b = u.id) "
+            + "and not exists (select 1 from User them join them.blockedUsers b2 "
+            + "where them.id = u.id and b2 = :userId) "
             + "order by u.id")
     List<PlayerCard> findPlayerCardsExcluding(@Param("userId") Long userId,
             @Param("ageRanges") List<AgeRange> ageRanges, @Param("regions") List<Region> regions,

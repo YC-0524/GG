@@ -49,12 +49,17 @@ public class ReportController {
             return "redirect:/dashboard?error=You can't report yourself";
         }
 
-        if (!isValidReason(reason)) {
-            return "redirect:/dashboard?error=Invalid report reason";
+        if (reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reportedUserID).isPresent()) {
+            return "redirect:/dashboard?error=You already reported this user";
         }
 
-        if (description.length() < 5) {
-            return "redirect:/dashboard?error=Report description must be at least 5 characters";
+        String trimmed = description.strip();
+        if (trimmed.length() < 5 || trimmed.length() > 255) {
+            return "redirect:/dashboard?error=Report description must be 5-255 characters";
+        }
+
+        if (!isValidReason(reason)) {
+            return "redirect:/dashboard?error=Invalid report reason";
         }
 
         Optional<User> reportedUser = userRepository.findById(reportedUserID);
@@ -70,7 +75,7 @@ public class ReportController {
 
         reportRepository.save(newReport);
 
-        return "redirect:/dashboard";
+        return "redirect:/dashboard?message=Report submitted";
     }
 
     @GetMapping("/review")
@@ -107,7 +112,7 @@ public class ReportController {
         if (report.isResolved()) {
             return "redirect:/report/review?error=Report already resolved";
         }
-        
+
         report.setResolvedAt(Instant.now());
         report.setResolvedBy(user.getId());
 

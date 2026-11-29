@@ -66,7 +66,7 @@ public class ReportTests {
                 .with(authentication(Helpers.login(user)))
                 .with(csrf()))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/dashboard"));
+                .andExpect(redirectedUrl("/dashboard?message=Report submitted"));
 
         assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isPresent());
     }
@@ -89,7 +89,7 @@ public class ReportTests {
                 .with(authentication(Helpers.login(user)))
                 .with(csrf()))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/dashboard?error=Report description must be at least 5 characters"));
+                .andExpect(redirectedUrl("/dashboard?error=Report description must be 5-255 characters"));
 
         assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
     }

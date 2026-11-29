@@ -28,7 +28,10 @@ public class UserReport {
     private User reportedUser;
 
     private String reason;
+
+    @Column(nullable = false, length = 255)
     private String description;
+    
     private Instant createdAt = Instant.now();
 
     @Column(nullable = true)

@@ -19,6 +19,8 @@
         <main class="dashboard-main">
             <header class="dashboard-header">
                 <h2>Dashboard</h2>
+                <p class="success-message" role="status" th:if="${param.message != null}" th:text="${param.message}"></p>
+                <p class="error-message" role="alert" th:if="${param.error != null}" th:text="${param.error}"></p>
             </header>
             <!-- Actual registered players; the current user is excluded. -->
             <section class="match-section" aria-labelledby="match-title">

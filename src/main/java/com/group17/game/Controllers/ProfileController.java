@@ -49,14 +49,13 @@ import com.group17.game.Models.ProfilePictureRepository;
 import com.group17.game.Utilities.AvatarImages;
 import com.group17.game.Utilities.AvatarImages.InvalidAvatarException;
 
-
 @Controller
 @RequestMapping("/profile") // prefixes /profile to other routes in here
 public class ProfileController {
-    static final DateTimeFormatter USERNAME_DATE_FORMAT =
-            DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault());
-    static final DateTimeFormatter AVATAR_DATE_FORMAT =
-            DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a", Locale.ENGLISH).withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter USERNAME_DATE_FORMAT = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH)
+            .withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter AVATAR_DATE_FORMAT = DateTimeFormatter
+            .ofPattern("MMMM d, yyyy 'at' h:mm a", Locale.ENGLISH).withZone(ZoneId.systemDefault());
 
     private final UserRepository userRepository;
     private final GameEntryRepository gameEntryRepository;
@@ -207,7 +206,7 @@ public class ProfileController {
         Instant next = user.getNextAvatarChangeAt();
         return next == null ? null : AVATAR_DATE_FORMAT.format(next);
     }
-    
+
     // Blocks the provided USER ID, not the current user
     @PostMapping("/{userID}/block")
     public String blockUser(
@@ -232,18 +231,18 @@ public class ProfileController {
     @GetMapping("/search")
     public String searchProfile(
             Model model,
+            @CurrentUser User viewer,
             @RequestParam(name = "error", required = false) String error,
-            @RequestParam(name = "usernameFilter", required = false) String usernameFilter) {
+            @RequestParam(name = "usernameFilter", required = false) String usernameFilter
+    ) {
         if (usernameFilter != null) {
-            List<User> users = userRepository.findByUsernameContaining(usernameFilter);
-            for (User user : users) {
-                users = users.stream()
-                        .filter(u -> !u.hasBlockedUser(user.getId()) && !user.hasBlockedUser(u.getId()))
-                        .toList();
-
-                user.setPasswordHash("");
-                user.setEmail("");
-            }
+            List<User> users = userRepository.findByUsernameContaining(usernameFilter).stream()
+                    .filter(u -> !viewer.hasBlockedUser(u.getId()) && !u.hasBlockedUser(viewer.getId()))
+                    .toList();
+            for (User u : users) {
+                u.setPasswordHash("");
+                u.setEmail("");
+        }
 
             model.addAttribute("results", users);
             if (users.size() <= 0) {
