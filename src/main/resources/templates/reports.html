@@ -4,23 +4,41 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0b0c16">
-    <title>Game Gang - Reports</title>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title>Game Gang - Moderator Reports</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/report.css">
 </head>
 
 <body>
-    <div class="reports">
-        <div class="report" th:each="report : ${reports}">
-            <span th:text="${report.reason}">Reason</span>
-            <span th:text="${report.description}">Description</span>
-            <form
-                th:action="@{/report/resolve/{report}(report=${report.id})}"
-                method="POST">
+    <div class="app-container">
+        <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='reports')}"></nav>
+        <div class="content-container">
+            <h1>User Reports</h1>
+            <div class="reports">
+                <div class="report" th:each="report : ${reports}">
+                    <span th:text="'Reporter: ' + ${report.user.username}">Reporter</span>
+                    <span th:text="'Reported: ' + ${report.reportedUser.username}">Reported</span>
+                    <span th:text="'Reason: ' + ${report.reason}">Reason</span>
+                    <span th:text="'Description: ' + ${report.description}">Description</span>
+                    <form th:action="@{/dashboard/moderator/users/{id}/timeout(id=${report.reportedUser.id})}"
+                        method="post">
+                        <input type="number" name="minutes" min="1" max="10080" value="30" required>
+                        <button type="submit">Time out (minutes)</button>
+                    </form>
 
-                <button type="submit">Resolved?</button>
-            </form>
+                    <form th:action="@{/dashboard/moderator/users/{id}/request-suspension(id=${report.reportedUser.id})}"
+                        method="post">
+                        <input type="text" name="reason" placeholder="reason" required>
+                        <button type="submit">Request Suspension</button>
+                    </form>
+                    <form th:action="@{/report/resolve/{report}(report=${report.id})}" method="POST">
+
+                        <button type="submit">Resolved?</button>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 </body>

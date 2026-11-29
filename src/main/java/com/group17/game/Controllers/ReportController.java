@@ -63,8 +63,8 @@ public class ReportController {
         }
 
         UserReport newReport = new UserReport(
-                user.getId(),
-                reportedUser.get().getId(),
+                user,
+                reportedUser.get(),
                 reason,
                 description);
 
@@ -81,7 +81,8 @@ public class ReportController {
             return "redirect:/dashboard";
         }
 
-        List<UserReport> unresolvedReports = reportRepository.findByResolvedAtIsNullOrderByCreatedAtDesc();
+        List<UserReport> unresolvedReports = reportRepository.findUnresolvedWithUsers();
+        model.addAttribute("user", user);
         model.addAttribute("reports", unresolvedReports);
 
         return "reports";

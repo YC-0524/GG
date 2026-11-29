@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.List;
 import java.util.Map;
 
-import org.hibernate.boot.model.source.internal.hbm.Helper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,7 +24,6 @@ import org.springframework.web.servlet.ModelAndView;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.group17.game.Helpers;
 import com.group17.game.DTOs.PlayerCard;
@@ -70,7 +68,7 @@ public class ReportTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard"));
 
-        assertTrue(reportRepository.findByUserIDAndReportedUserID(user.getId(), reported.getId()).isPresent());
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isPresent());
     }
 
     @Test
@@ -93,7 +91,7 @@ public class ReportTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?error=Report description must be at least 5 characters"));
 
-        assertTrue(reportRepository.findByUserIDAndReportedUserID(user.getId(), reported.getId()).isEmpty());
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
     }
 
     @Test
@@ -112,7 +110,7 @@ public class ReportTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?error=You can't report yourself"));
 
-        assertTrue(reportRepository.findByUserIDAndReportedUserID(user.getId(), user.getId()).isEmpty());
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), user.getId()).isEmpty());
     }
 
     @Test
@@ -135,7 +133,7 @@ public class ReportTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?error=Invalid report reason"));
 
-        assertTrue(reportRepository.findByUserIDAndReportedUserID(user.getId(), reported.getId()).isEmpty());
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
     }
 
     @Test
@@ -154,7 +152,7 @@ public class ReportTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?error=Must report an actual user"));
 
-        assertTrue(reportRepository.findByUserIDAndReportedUserID(user.getId(), 123456L).isEmpty());
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), 123456L).isEmpty());
     }
 
     @Test
@@ -252,7 +250,7 @@ public class ReportTests {
         userRepository.save(reportableUser);
         assertTrue(userRepository.existsById(reportableUser.getId()));
 
-        UserReport report = new UserReport(moderator.getId(), reportableUser.getId(), "cheating", "Bro's hacking");
+        UserReport report = new UserReport(moderator, reportableUser, "cheating", "Bro's hacking");
         reportRepository.save(report);
         assertTrue(reportRepository.existsById(report.getId()));
         

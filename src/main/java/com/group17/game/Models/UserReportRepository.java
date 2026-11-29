@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserReportRepository extends JpaRepository<UserReport, Long> {
     // Reports that are finished
@@ -12,5 +13,9 @@ public interface UserReportRepository extends JpaRepository<UserReport, Long> {
     // Unresolved reports
     List<UserReport> findByResolvedAtIsNullOrderByCreatedAtDesc();
 
-    Optional<UserReport> findByUserIDAndReportedUserID(Long userID, Long reportedUserID);
+    @Query("SELECT r FROM UserReport r JOIN FETCH r.user JOIN FETCH r.reportedUser " +
+            "WHERE r.resolvedAt IS NULL ORDER BY r.createdAt DESC")
+    List<UserReport> findUnresolvedWithUsers();
+
+    Optional<UserReport> findByUser_IdAndReportedUser_Id(Long userId, Long reportedUserId);
 }

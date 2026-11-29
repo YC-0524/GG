@@ -4,35 +4,45 @@ import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-@Entity 
+@Entity
 @Table(name = "user_reports")
 public class UserReport {
-    @Id 
+    @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Long userID;
-    private Long reportedUserID;
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @JoinColumn(name = "reported_user_id", nullable = false)
+    private User reportedUser;
+
     private String reason;
     private String description;
     private Instant createdAt = Instant.now();
-    
+
     @Column(nullable = true)
     private Instant resolvedAt;
-    
+
     @Column(nullable = true)
     private Long resolvedByUserID;
 
-    public UserReport() {}
+    public UserReport() {
+    }
 
-    public UserReport(long userID, long reportedID, String reason, String description) {
-        this.userID = userID;
-        this.reportedUserID = reportedID;
+    public UserReport(User user, User reportedUser, String reason, String description) {
+        this.user = user;
+        this.reportedUser = reportedUser;
         this.reason = reason;
         this.description = description;
     }
@@ -53,12 +63,12 @@ public class UserReport {
         return this.resolvedAt != null;
     }
 
-    public Long getUserID() {
-        return this.userID;
+    public User getUser() {
+        return user;
     }
 
-    public Long getReportedUserID() {
-        return this.reportedUserID;
+    public User getReportedUser() {
+        return reportedUser;
     }
 
     public String getReason() {
