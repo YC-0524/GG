@@ -43,7 +43,10 @@
                             <!-- Later Iteration: mix the tags and games together for a less rigid appearance, but not important -->
                         </section>
                         <a th:href="@{/profile/{id}(id=${player.id})}">View profile</a>
-                        <div th:replace="~{report :: report(${player})}"></div>
+                        <div class="report-buttons">
+                            <div th:replace="~{report :: report(${player})}"></div>
+                            <div th:replace="~{blockButton :: blockButton(${player})}"></div>
+                        </div>
                     </article>
                 </div>
 
@@ -88,7 +91,7 @@
                     <div class="genre-options">
                         <label th:each="genre : ${genres}">
                             <input type="checkbox" name="genre" th:value="${genre}"
-                                   th:checked="${selectedGenres.contains(genre)}">
+                                th:checked="${selectedGenres.contains(genre)}">
                             <span th:text="${genre}">RPG</span>
                         </label>
                     </div>
@@ -97,34 +100,34 @@
                     <summary>
                         <span class="preference-icon preference-icon--people" aria-hidden="true"></span>
                         <span class="preference-label">Age Range</span>
-                        <span th:text="${minAge == null and maxAge == null ? 'Any' : (minAge ?: minimumAge) + '–' + (maxAge ?: maximumAge)}">Any</span>
+                        <span
+                            th:text="${minAge == null and maxAge == null ? 'Any' : (minAge ?: minimumAge) + '–' + (maxAge ?: maximumAge)}">Any</span>
                     </summary>
                     <fieldset class="age-filter-bounds">
                         <legend>Age Range</legend>
                         <label for="match-min-age">Minimum age</label>
-                        <input id="match-min-age" type="number" name="minAge"
-                               th:min="${minimumAge}" th:max="${maximumAge}" th:value="${minAge}"
-                               th:placeholder="${minimumAge}">
+                        <input id="match-min-age" type="number" name="minAge" th:min="${minimumAge}"
+                            th:max="${maximumAge}" th:value="${minAge}" th:placeholder="${minimumAge}">
                         <label for="match-max-age">Maximum age</label>
-                        <input id="match-max-age" type="number" name="maxAge"
-                               th:min="${minimumAge}" th:max="${maximumAge}" th:value="${maxAge}"
-                               th:placeholder="${maximumAge}">
+                        <input id="match-max-age" type="number" name="maxAge" th:min="${minimumAge}"
+                            th:max="${maximumAge}" th:value="${maxAge}" th:placeholder="${maximumAge}">
                         <p class="preference-note">Age filters only include players who show their age.</p>
                     </fieldset>
                     <p class="age-filter-error" role="alert" th:if="${invalidAgeBounds}"
-                       th:text="|Enter an age range from ${minimumAge} to ${maximumAge}.|"></p>
+                        th:text="|Enter an age range from ${minimumAge} to ${maximumAge}.|"></p>
                 </details>
                 <details class="preference-field">
                     <summary>
                         <span class="preference-icon preference-icon--globe" aria-hidden="true"></span>
                         <span class="preference-label">Region</span>
-                        <span th:text="${selectedRegions.isEmpty() ? 'Any' : (selectedRegions.size() == 1 ? selectedRegions[0].label : selectedRegions.size() + ' selected')}">Any</span>
+                        <span
+                            th:text="${selectedRegions.isEmpty() ? 'Any' : (selectedRegions.size() == 1 ? selectedRegions[0].label : selectedRegions.size() + ' selected')}">Any</span>
                     </summary>
                     <fieldset class="preference-options">
                         <legend>Region</legend>
                         <label th:each="option : ${regions}">
                             <input type="checkbox" name="region" th:value="${option.name()}"
-                                   th:checked="${selectedRegions.contains(option)}">
+                                th:checked="${selectedRegions.contains(option)}">
                             <span th:text="${option.label}"></span>
                         </label>
                     </fieldset>
@@ -133,13 +136,14 @@
                     <summary>
                         <span class="preference-icon preference-icon--clock" aria-hidden="true"></span>
                         <span class="preference-label">Play Time</span>
-                        <span th:text="${selectedPlayTimes.isEmpty() ? 'Any' : (selectedPlayTimes.size() == 1 ? selectedPlayTimes[0] : selectedPlayTimes.size() + ' selected')}">Any</span>
+                        <span
+                            th:text="${selectedPlayTimes.isEmpty() ? 'Any' : (selectedPlayTimes.size() == 1 ? selectedPlayTimes[0] : selectedPlayTimes.size() + ' selected')}">Any</span>
                     </summary>
                     <fieldset class="preference-options">
                         <legend>Play Time</legend>
                         <label th:each="option : ${playTimes}">
                             <input type="checkbox" name="playTime" th:value="${option}"
-                                   th:checked="${selectedPlayTimes.contains(option)}">
+                                th:checked="${selectedPlayTimes.contains(option)}">
                             <span th:text="${option}"></span>
                         </label>
                     </fieldset>
@@ -148,13 +152,14 @@
                     <summary>
                         <span class="preference-icon preference-icon--mic" aria-hidden="true"></span>
                         <span class="preference-label">Mic Preference</span>
-                        <span th:text="${selectedMics.isEmpty() ? 'Any' : (selectedMics.size() == 1 ? selectedMics[0] : selectedMics.size() + ' selected')}">Any</span>
+                        <span
+                            th:text="${selectedMics.isEmpty() ? 'Any' : (selectedMics.size() == 1 ? selectedMics[0] : selectedMics.size() + ' selected')}">Any</span>
                     </summary>
                     <fieldset class="preference-options">
                         <legend>Mic Preference</legend>
                         <label th:each="option : ${micOptions}">
                             <input type="checkbox" name="mic" th:value="${option}"
-                                   th:checked="${selectedMics.contains(option)}">
+                                th:checked="${selectedMics.contains(option)}">
                             <span th:text="${option}"></span>
                         </label>
                     </fieldset>
@@ -167,8 +172,7 @@
     <!-- "It's a match!" (US 47): opened by dashboard.js after a mutual Like,
          or right away when someone liked this player back since their last visit -->
     <dialog id="match-dialog" class="match-dialog" aria-labelledby="match-dialog-title"
-        th:attr="data-show-on-load=${!#lists.isEmpty(newMatches)}"
-        th:with="single=${#lists.size(newMatches) == 1}">
+        th:attr="data-show-on-load=${!#lists.isEmpty(newMatches)}" th:with="single=${#lists.size(newMatches) == 1}">
         <h2 id="match-dialog-title">It's a match!</h2>
         <p id="match-dialog-text"
             th:text="${#lists.isEmpty(newMatches)} ? '' : (${single} ? 'You and ' + ${newMatches[0].otherUsername()} + ' liked each other.' : 'You have ' + ${#lists.size(newMatches)} + ' new matches.')">

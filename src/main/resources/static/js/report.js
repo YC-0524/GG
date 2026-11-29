@@ -6,3 +6,12 @@ function displayReport(button) {
 function hideReport(button) {
     button.closest(".report-popup").style.display = "none";
 }
+
+function displayBlock(button) {
+    button.closest(".block-wrapper")
+        .querySelector(".block-popup").style.display = "grid";
+}
+
+function hideBlock(button) {
+    button.closest(".block-popup").style.display = "none";
+}
