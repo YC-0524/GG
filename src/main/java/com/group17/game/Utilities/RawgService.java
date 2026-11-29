@@ -78,6 +78,22 @@ public class RawgService {
         return rawgGames.findTop20ByNameContainingIgnoreCaseOrderByNameAsc(text);
     }
 
+    // Cover, genres and platforms for a game in our list, for its game page (US 35).
+    // Uses saved RAWG data when we have it; otherwise searches RAWG once for the name.
+    // If RAWG is down, the page simply shows without these details.
+    public Optional<RawgGame> details(String gameName) {
+        if (gameName == null || gameName.isBlank()) {
+            return Optional.empty();
+        }
+        String name = gameName.strip();
+        Optional<RawgGame> saved = rawgGames.findFirstByNameIgnoreCase(name);
+        if (saved.isPresent()) {
+            return saved;
+        }
+        search(name);
+        return rawgGames.findFirstByNameIgnoreCase(name);
+    }
+
     private boolean needsFetch(String key) {
         Optional<RawgSearch> previous = rawgSearches.findByQuery(key);
         return previous.isEmpty() || previous.get().getSearchedAt().isBefore(Instant.now().minus(REFRESH_AFTER));

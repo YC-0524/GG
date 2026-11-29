@@ -16,11 +16,21 @@
         <main class="content-container game-page">
             <a class="game-page-back" th:href="@{/search}">&larr; Search Games</a>
 
-            <header class="game-page-header">
-                <h2 th:text="${game}">Valorant</h2>
-                <ul class="game-page-genres" th:unless="${#lists.isEmpty(genres)}" aria-label="Genres">
-                    <li th:each="genre : ${genres}" th:text="${genre}">FPS</li>
-                </ul>
+            <header class="game-page-header" th:classappend="${coverUrl != null} ? 'has-cover'">
+                <!-- Cover, genres and platforms from RAWG (US 35), read from our saved copy -->
+                <img th:if="${coverUrl != null}" class="game-page-cover" th:src="${coverUrl}" alt=""
+                    referrerpolicy="no-referrer">
+                <div class="game-page-title">
+                    <h2 th:text="${game}">Valorant</h2>
+                    <ul class="game-page-genres" th:unless="${#lists.isEmpty(genres)}" aria-label="Genres">
+                        <li th:each="genre : ${genres}" th:text="${genre}">FPS</li>
+                    </ul>
+                    <p class="game-page-platforms" th:if="${platforms != null}">
+                        <span class="visually-hidden">Platforms: </span><span th:text="${platforms}">PC, PlayStation 5</span>
+                    </p>
+                    <a th:if="${fromRawg}" class="rawg-credit" href="https://rawg.io" target="_blank"
+                        rel="noopener noreferrer">Data from RAWG</a>
+                </div>
             </header>
 
             <form class="game-filters" th:action="@{/search/{slug}(slug=${gameSlug})}" method="get"

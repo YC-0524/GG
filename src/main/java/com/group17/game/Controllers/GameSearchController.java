@@ -29,6 +29,7 @@ import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.GameRequestRepository;
 import com.group17.game.Models.ProfileTag;
 import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.RawgGame;
 import com.group17.game.Models.RequestStatus;
 
 import jakarta.servlet.http.HttpSession;
@@ -158,7 +159,14 @@ public class GameSearchController {
 
         model.addAttribute("user", user);
         model.addAttribute("game", game.get());
-        model.addAttribute("genres", GameCatalog.genres(game.get()));
+        // Cover, genres and platforms from RAWG (US 35); our own genres when RAWG has none
+        Optional<RawgGame> rawg = rawgService.details(game.get());
+        List<String> rawgGenres = rawg.map(RawgGame::getGenres).filter(text -> !text.isBlank())
+                .map(text -> List.of(text.split(",\\s*"))).orElse(List.of());
+        model.addAttribute("genres", rawgGenres.isEmpty() ? GameCatalog.genres(game.get()) : rawgGenres);
+        model.addAttribute("coverUrl", rawg.map(RawgGame::getCoverUrl).orElse(null));
+        model.addAttribute("platforms", rawg.map(RawgGame::getPlatforms).filter(text -> !text.isBlank()).orElse(null));
+        model.addAttribute("fromRawg", rawg.isPresent());
         List<GamePlayer> allPlayers = playersFor(game.get(), user);
         List<String> tags = allPlayers.stream()
                 .flatMap(row -> row.getPlayer().getTags().stream())
