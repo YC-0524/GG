@@ -15,6 +15,7 @@ public final class SosPolicy {
     public static final int MAX_DETAILS_LENGTH = 500;
     public static final int MAX_HASHTAGS = 5;
     public static final int MAX_HASHTAG_LENGTH = 30;
+    public static final int MAX_REPLY_LENGTH = 500;
 
     public static final List<String> SUGGESTED_HASHTAGS = List.of(
             "boss-fight", "ranked-tips", "build-help", "quest-help",
@@ -68,6 +69,16 @@ public final class SosPolicy {
                 return Optional.of("#" + tag + " isn't a valid hashtag. Use letters, numbers and hyphens (up to "
                         + MAX_HASHTAG_LENGTH + " characters).");
             }
+        }
+        return Optional.empty();
+    }
+
+    public static Optional<String> validateReply(String text) {
+        if (text == null || text.isBlank()) {
+            return Optional.of("Please write a reply.");
+        }
+        if (text.length() > MAX_REPLY_LENGTH) {
+            return Optional.of("Replies can be at most " + MAX_REPLY_LENGTH + " characters.");
         }
         return Optional.empty();
     }

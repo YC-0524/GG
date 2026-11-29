@@ -1,8 +1,9 @@
 package com.group17.game.Models;
 
-// New SOS posts start as OPEN. More statuses (e.g. RESOLVED) can be added later.
+// New SOS posts start as OPEN and become SOLVED once owner finds a reply helpful
 public enum SosStatus {
-    OPEN("Open");
+    OPEN("Open"),
+    SOLVED("Solved");
 
     private final String label;
 
