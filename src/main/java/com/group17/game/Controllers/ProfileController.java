@@ -206,6 +206,8 @@ public class ProfileController {
     private String formatNextAvatarChange(User user) {
         Instant next = user.getNextAvatarChangeAt();
         return next == null ? null : AVATAR_DATE_FORMAT.format(next);
+    }
+    
     // Blocks the provided USER ID, not the current user
     @PostMapping("/{userID}/block")
     public String blockUser(
