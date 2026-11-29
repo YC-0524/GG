@@ -12,7 +12,10 @@ public interface GroupMessageRepository extends JpaRepository<GroupMessage, Long
     // oldest to newest
     List<GroupMessage> findByGroupChatIdOrderByCreatedAtAscIdAsc(Long groupId);
 
-    List<GroupMessage> findByGroupChatIdAndIdGreaterThanOrderByCreatedAtAscIdAsc(Long groupId, Long afterId);
+    // Re-read an overlap before the client's timestamp cursor to catch rows that committed late
+    // after receiving their database ids earlier than already-polled messages.
+    List<GroupMessage> findByGroupChatIdAndCreatedAtGreaterThanEqualOrderByCreatedAtAscIdAsc(
+            Long groupId, java.time.Instant createdAt);
 
     Optional<GroupMessage> findFirstByGroupChatIdOrderByCreatedAtDescIdDesc(Long groupId);
 
