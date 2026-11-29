@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group chats | GAME GANG</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/matches.css">
+    <link rel="stylesheet" href="/css/groups.css">
+    <script src="/js/matches.js" defer></script>
+    <script src="/js/groups.js" defer></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='matches')}"></nav>
+        <main class="matches-page">
+            <h1>Group chats</h1>
+            <p class="muted-text">Team up with 2 to 4 of your matches and play as a squad.</p>
+            <p><a href="/matches">← Back to matches</a></p>
+
+            <p class="success-message" role="status" th:if="${param.left != null}"
+                th:text="'You left ' + ${param.left} + '.'"></p>
+            <p class="error-message" role="alert" th:if="${param.error != null}" th:text="${param.error}"></p>
+
+            <p th:if="${#lists.isEmpty(groups)}" class="matches-empty">
+                You're not in any group chats yet.
+            </p>
+
+            <ul th:unless="${#lists.isEmpty(groups)}" class="match-list">
+                <li th:each="row : ${groups}" class="match-row" th:classappend="${row.unreadCount() > 0} ? 'has-unread'">
+                    <a class="match-open" th:href="@{/groups/{id}(id=${row.groupId()})}"
+                        th:attr="aria-label=${row.unreadCount() > 0} ? 'Group ' + ${row.name()} + ', ' + ${row.unreadCount()} + ' unread' : 'Group ' + ${row.name()}">
+                        <span class="match-avatar" aria-hidden="true">
+                            <span>👥</span>
+                        </span>
+                        <span class="match-text">
+                            <span class="match-name">
+                                <span th:text="${row.name()}">Squad</span>
+                                <span class="group-count" th:text="${row.memberCount()} + ' people'">3 people</span>
+                            </span>
+                            <span class="match-preview" th:text="${row.lastMessage() != null} ? ${row.lastMessage()} : 'No messages yet. Say hi!'">No messages yet</span>
+                        </span>
+                        <span th:if="${row.unreadCount() > 0}" class="unread-badge" aria-hidden="true"
+                            th:text="${row.unreadCount() > 99 ? '99+' : row.unreadCount()}">2</span>
+                    </a>
+                </li>
+            </ul>
+
+            <section class="group-create" aria-labelledby="group-create-title">
+                <h2 id="group-create-title">Start a group chat</h2>
+
+                <p th:if="${#lists.size(matchOptions) < 2}" class="muted-text">
+                    You need at least 2 matches to start a group chat.
+                </p>
+
+                <form th:unless="${#lists.size(matchOptions) < 2}" th:action="@{/groups}" method="post"
+                    class="group-form group-picker" data-max="4">
+                    <label for="group-name">Group name</label>
+                    <input type="text" id="group-name" name="name" th:attr="maxlength=${maxNameLength}"
+                        placeholder="e.g. Friday squad" required>
+
+                    <fieldset class="group-picks">
+                        <legend>Pick 2 to 4 of your matches</legend>
+                        <label class="group-pick" th:each="option : ${matchOptions}">
+                            <input type="checkbox" name="members" th:value="${option.userId()}">
+                            <span class="match-avatar" aria-hidden="true">
+                                <span th:text="${option.initial()}">P</span>
+                                <img th:if="${option.avatar() != null}" th:src="${option.avatar()}" alt=""
+                                    referrerpolicy="no-referrer">
+                            </span>
+                            <span th:text="${option.username()}">Player</span>
+                        </label>
+                    </fieldset>
+
+                    <button type="submit">Start group</button>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>
