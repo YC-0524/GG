@@ -245,13 +245,13 @@ public class ProfileController {
         }
 
         User profile = profileOption.get();
+        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
         profile.setPasswordHash("");
         profile.setEmail("");
         model.addAttribute("profile", profile);
         model.addAttribute("user", user);
         model.addAttribute("games", gameEntryRepository.findByUserIdOrderByGameNameAsc(userID));
         model.addAttribute("tags", profileTagRepository.findAllByUserId(userID));
-        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
         // Only the owner gets a link to edit their list
         boolean isOwner = user != null && user.getId() == userID;
         model.addAttribute("isOwner", isOwner);
