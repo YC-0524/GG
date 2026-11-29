@@ -2,6 +2,7 @@ package com.group17.game.Controllers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,21 +12,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.util.List;
+import java.util.Map;
 
+import org.hibernate.boot.model.source.internal.hbm.Helper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.web.servlet.ModelAndView;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.group17.game.Helpers;
 import com.group17.game.DTOs.PlayerCard;
 import com.group17.game.Models.User;
+import com.group17.game.Models.UserReport;
 import com.group17.game.Models.UserReportRepository;
 import com.group17.game.Models.UserRepository;
+import com.group17.game.Models.UserRole;
 
 import jakarta.transaction.Transactional;
 
@@ -213,5 +221,54 @@ public class ReportTests {
                 .with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?error=Must block an actual user"));
+    }
+
+    @Test
+    @Transactional
+    void testModeratorReportPageAsUser() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        user.setRole(UserRole.USER);
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
+
+        // we shouldnt be able to access the report review page
+        mockMvc.perform(get("/report/review")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+    }
+
+    @Test
+    @Transactional
+    void testModeratorReportPageAsModerator() throws Exception {
+        User moderator = Helpers.generateRandomValidTestUser();
+        moderator.setRole(UserRole.MODERATOR);
+        userRepository.save(moderator);
+        assertTrue(userRepository.existsById(moderator.getId()));
+
+        // create a test report
+        User reportableUser = Helpers.generateRandomValidTestUser();
+        userRepository.save(reportableUser);
+        assertTrue(userRepository.existsById(reportableUser.getId()));
+
+        UserReport report = new UserReport(moderator.getId(), reportableUser.getId(), "cheating", "Bro's hacking");
+        reportRepository.save(report);
+        assertTrue(reportRepository.existsById(report.getId()));
+        
+        MvcResult result = mockMvc.perform(get("/report/review")
+                .with(authentication(Helpers.login(moderator)))
+                .with(csrf()))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(view().name("reports"))
+                .andReturn();
+
+        ModelAndView mav = result.getModelAndView();
+        assertNotNull(mav);
+        Map<String, Object> model = mav.getModel();
+        
+        assertTrue(model.containsKey("reports"));
+        List<UserReport> reports = (List<UserReport>)model.get("reports");
+        assertTrue(reports.size() >= 1);
     }
 }
