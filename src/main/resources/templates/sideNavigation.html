@@ -17,8 +17,8 @@
             <a class="nav-link" href="/matches" th:classappend="${selectedNav == 'matches' ? 'active' : ''}"
                 th:with="unread=${user != null ? @matchService.unreadMessageCount(user.id) : 0}"
                 th:attr="aria-current=${selectedNav == 'matches' ? 'page' : null}">
-                <img src="/images/chat.svg" alt="Matches Icon" />
-                <span>Matches</span>
+                <img src="/images/chat.svg" alt="Chats Icon" />
+                <span>Chats</span>
                 <span class="nav-badge" th:if="${unread > 0}" aria-hidden="true"
                     th:text="${unread > 99 ? '99+' : unread}">2</span>
                 <span class="visually-hidden" th:if="${unread > 0}"

@@ -50,6 +50,12 @@ import com.group17.game.Models.ProfilePictureRepository;
 import com.group17.game.Utilities.AvatarImages;
 import com.group17.game.Utilities.AvatarImages.InvalidAvatarException;
 
+// Like from a profile (Search Users / Search Games)
+import com.group17.game.Models.AgeRange;
+import com.group17.game.Models.PlayerLikeRepository;
+import com.group17.game.Models.PlayerMatch;
+import com.group17.game.Models.PlayerMatchRepository;
+
 
 @Controller
 @RequestMapping("/profile") // prefixes /profile to other routes in here
@@ -63,13 +69,18 @@ public class ProfileController {
     private final GameEntryRepository gameEntryRepository;
     private final ProfileTagRepository profileTagRepository;
     private final ProfilePictureRepository profilePictureRepository;
+    private final PlayerLikeRepository playerLikeRepository;
+    private final PlayerMatchRepository playerMatchRepository;
 
     public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
-            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository) {
+            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository,
+            PlayerLikeRepository playerLikeRepository, PlayerMatchRepository playerMatchRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
+        this.playerLikeRepository = playerLikeRepository;
+        this.playerMatchRepository = playerMatchRepository;
     }
 
     @GetMapping("/me")
@@ -242,6 +253,8 @@ public class ProfileController {
         }
 
         User profile = profileOption.get();
+        // before the email/password are blanked below, so these lookups never save the blanked copy
+        addLikeState(model, user, profile);
         profile.setPasswordHash("");
         profile.setEmail("");
         model.addAttribute("profile", profile);
@@ -256,6 +269,43 @@ public class ProfileController {
         model.addAttribute("nextAvatarChange", isOwner ? formatNextAvatarChange(user) : null);
         model.addAttribute("canChangeAvatar", isOwner && user.canChangeAvatar(Instant.now()));
         return "profile";
+    }
+
+    // What the Like area on another player's profile shows:
+    // "like" = Like button, "liked" = this player already liked them,
+    // "matched" = they already matched (link to the chat), null = nothing
+    private void addLikeState(Model model, User viewer, User profile) {
+        String likeState = null;
+        Long matchId = null;
+
+        if (viewer != null && viewer.getId() != profile.getId() && sameAgeGroup(viewer, profile)) {
+            long userAId = Math.min(viewer.getId(), profile.getId());
+            long userBId = Math.max(viewer.getId(), profile.getId());
+            Optional<PlayerMatch> match = playerMatchRepository.findByUserAIdAndUserBId(userAId, userBId);
+
+            if (match.isPresent()) {
+                // an ended match can't start again, so nothing is shown after an unmatch (US 50)
+                if (match.get().isActive()) {
+                    likeState = "matched";
+                    matchId = match.get().getId();
+                }
+            } else if (playerLikeRepository.existsBySenderIdAndTargetId(viewer.getId(), profile.getId())) {
+                likeState = "liked";
+            } else {
+                likeState = "like";
+            }
+        }
+
+        model.addAttribute("likeState", likeState);
+        model.addAttribute("matchId", matchId);
+    }
+
+    // Same rule as the dashboard: teens only match with teens, adults only with adults
+    private static boolean sameAgeGroup(User viewer, User profile) {
+        if (viewer.getAgeRange() == null || profile.getAgeRange() == null) {
+            return false;
+        }
+        return (viewer.getAgeRange() == AgeRange.TEEN) == (profile.getAgeRange() == AgeRange.TEEN);
     }
 
     @GetMapping("/{userID}/tags")

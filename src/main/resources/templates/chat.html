@@ -16,7 +16,7 @@
         <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='matches')}"></nav>
         <main class="chat-page" id="chat" th:attr="data-match-id=${chat.matchId()}">
             <header class="chat-header">
-                <a href="/matches" class="chat-back">← Matches</a>
+                <a href="/matches" class="chat-back">← Chats</a>
                 <span class="match-avatar" aria-hidden="true">
                     <span th:text="${chat.otherInitial()}">P</span>
                     <img th:if="${chat.otherAvatar() != null}" th:src="${chat.otherAvatar()}" alt=""
@@ -46,7 +46,7 @@
 
             <p class="error-message" role="alert" th:if="${param.error != null}" th:text="${param.error}"></p>
             <p class="error-message" role="alert" id="chat-closed" hidden>
-                This chat is closed because one of you unmatched. <a href="/matches">Back to matches</a>
+                This chat is closed because one of you unmatched. <a href="/matches">Back to chats</a>
             </p>
 
             <form th:action="@{/matches/{id}/messages(id=${chat.matchId()})}" method="post" class="chat-form" id="chat-form">
