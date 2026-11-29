@@ -1,6 +1,7 @@
 package com.group17.game.Controllers;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -209,6 +211,57 @@ class RawgSearchTests {
         mockMvc.perform(get("/search").with(authentication(login(player))))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Data from RAWG")))
+                .andExpect(content().string(containsString("id=\"rawg-group\"")))
                 .andExpect(content().string(containsString("id=\"game-rawg-link\"")));
+    }
+
+    // RAWG games in the search dropdown while typing
+
+    @Test
+    void dropdownListsRawgGamesAsJson() throws Exception {
+        User player = register("RawgPlayerFour");
+        savedGame(501, "Call of Duty: Modern Warfare", "Shooter, Action");
+        savedGame(502, "Call of Cthulhu", "Adventure");
+        gameRequests.saveAndFlush(new GameRequest("Call of Cthulhu", "Adventure", "Solo", 1, 1, "",
+                player.getId(), player.getUsername()));
+
+        mockMvc.perform(get("/search/rawg").param("q", "Call").with(authentication(login(player))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].name").value("Call of Cthulhu"))
+                .andExpect(jsonPath("$[0].requestPending").value(true))
+                .andExpect(jsonPath("$[1].name").value("Call of Duty: Modern Warfare"))
+                .andExpect(jsonPath("$[1].coverUrl").value("https://media.rawg.io/501.jpg"))
+                .andExpect(jsonPath("$[1].genres").value("Shooter, Action"))
+                .andExpect(jsonPath("$[1].requestPending").value(false));
+    }
+
+    @Test
+    void dropdownLeavesOutGamesAlreadyInOurList() throws Exception {
+        User player = register("RawgPlayerFive");
+        savedGame(601, "Valorant", "Shooter");
+        savedGame(602, "Valorant Mobile", "Shooter");
+
+        // "Valorant" is already in the dropdown's own list, so only the other game comes back
+        mockMvc.perform(get("/search/rawg").param("q", "Valorant").with(authentication(login(player))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("Valorant Mobile"));
+    }
+
+    @Test
+    void dropdownIgnoresSearchesShorterThanThreeLetters() throws Exception {
+        User player = register("RawgPlayerSix");
+        savedGame(701, "Call of Duty", "Shooter");
+
+        mockMvc.perform(get("/search/rawg").param("q", " Ca ").with(authentication(login(player))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void dropdownNeedsALogin() throws Exception {
+        mockMvc.perform(get("/search/rawg").param("q", "Call"))
+                .andExpect(status().is3xxRedirection());
     }
 }

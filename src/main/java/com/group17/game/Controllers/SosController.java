@@ -1,19 +1,33 @@
 package com.group17.game.Controllers;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.group17.game.Models.CurrentUser;
+import com.group17.game.Models.GameEntry;
+import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.SosPost;
 import com.group17.game.Models.SosPostRepository;
+import com.group17.game.Models.SosReply;
+import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SosType;
 import com.group17.game.Models.User;
 import com.group17.game.Utilities.AvailableGameCatalog;
 import com.group17.game.Utilities.SosPolicy;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 // SOS Hub: players post short requests for help with a game (US 51)
@@ -23,19 +37,52 @@ public class SosController {
 
     private final SosPostRepository sosPostRepository;
     private final AvailableGameCatalog availableGameCatalog;
+    private final GameEntryRepository gameEntryRepository;
+    private final SosReplyRepository sosReplyRepository;
 
     public SosController(
             SosPostRepository sosPostRepository,
-            AvailableGameCatalog availableGameCatalog) {
+            AvailableGameCatalog availableGameCatalog,
+            GameEntryRepository gameEntryRepository,
+            SosReplyRepository sosReplyRepository) {
         this.sosPostRepository = sosPostRepository;
         this.availableGameCatalog = availableGameCatalog;
+        this.gameEntryRepository = gameEntryRepository;
+        this.sosReplyRepository = sosReplyRepository;
     }
 
-    // Shows every SOS, newest first.
+    // Shows every SOS, newest first, with optional filters
     @GetMapping("")
-    public String showHub(Model model, @CurrentUser User user) {
+    public String showHub(Model model, @CurrentUser User user,
+                          @RequestParam(required = false) String game,
+                          @RequestParam(required = false) String type,
+                          @RequestParam(required = false) String tag) {
+
+        String gameFilter = availableGameCatalog.findGame(game).orElse(null);
+        SosType typeFilter = SosPolicy.parseType(type).orElse(null);
+        // "#Boss-Fight" -> "boss-fight"
+        String tagFilter = SosPolicy.parseHashtags(tag).stream().findFirst().orElse(null);
+
+        Set<String> myGames = myGameNames(user);
+
+        List<SosPost> posts = new ArrayList<>(sosPostRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .filter(post -> gameFilter == null || post.getGameName().equalsIgnoreCase(gameFilter))
+                .filter(post -> typeFilter == null || post.getType() == typeFilter)
+                .filter(post -> tagFilter == null || post.getHashtags().contains(tagFilter))
+                .toList());
+        // Games on the player's list first
+        posts.sort(Comparator.comparing((SosPost post) -> !myGames.contains(lower(post.getGameName()))));
+
         model.addAttribute("user", user);
-        model.addAttribute("posts", sosPostRepository.findAllByOrderByCreatedAtDescIdDesc());
+        model.addAttribute("posts", posts);
+        model.addAttribute("myGames", myGames);
+        model.addAttribute("games", List.copyOf(availableGameCatalog.all().keySet()));
+        model.addAttribute("types", SosType.values());
+        model.addAttribute("suggestedHashtags", SosPolicy.SUGGESTED_HASHTAGS);
+        model.addAttribute("selectedGame", gameFilter);
+        model.addAttribute("selectedType", typeFilter);
+        model.addAttribute("selectedTag", tagFilter);
+        model.addAttribute("filtering", gameFilter != null || typeFilter != null || tagFilter != null);
         return "sosHub";
     }
 
@@ -98,7 +145,7 @@ public class SosController {
         return "redirect:/sos/" + post.getId();
     }
 
-    // Shows one SOS.
+    // Shows one SOS and its replies
     @GetMapping("/{id}")
     public String showPost(
             @PathVariable Long id,
@@ -115,6 +162,108 @@ public class SosController {
 
         model.addAttribute("user", user);
         model.addAttribute("post", post);
+        boolean isAuthor = user != null && Objects.equals(post.getAuthor().getId(), user.getId());
+        model.addAttribute("replies", sosReplyRepository.findByPostIdOrderByHelpfulDescCreatedAtAscIdAsc(post.getId()));
+        model.addAttribute("canMarkHelpful", isAuthor && post.getStatus() != SosStatus.SOLVED);
         return "sosPost";
+    }
+
+    @PostMapping("/{id}/replies")
+    public String createReply(
+            @PathVariable Long id,
+            @RequestParam(required = false) String text,
+            @CurrentUser User user,
+            RedirectAttributes redirect) {
+
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+
+        SosPost post = sosPostRepository.findById(id).orElse(null);
+        if (post == null) {
+            return postNotFound(redirect);
+        }
+
+        // Browsers send a line break as \r\n but count it as one character
+        String cleanText = text == null ? "" : text.replace("\r\n", "\n").strip();
+
+        Optional<String> problem = SosPolicy.validateReply(cleanText);
+        if (problem.isPresent()) {
+            redirect.addFlashAttribute("error", problem.get());
+            redirect.addFlashAttribute("replyText", text);
+            return "redirect:/sos/" + post.getId();
+        }
+
+        sosReplyRepository.save(new SosReply(post, user, cleanText));
+
+        redirect.addFlashAttribute("success", "Your reply has been posted.");
+        return "redirect:/sos/" + post.getId();
+    }
+
+    // The author marks one reply as helpful, which solves the post. This can't be changed afterwards.
+    @PostMapping("/{id}/replies/{replyId}/helpful")
+    @Transactional
+    public String markHelpful(
+            @PathVariable Long id,
+            @PathVariable Long replyId,
+            @CurrentUser User user,
+            RedirectAttributes redirect) {
+
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+
+        SosPost post = sosPostRepository.findWithLockById(id).orElse(null);
+        if (post == null) {
+            return postNotFound(redirect);
+        }
+
+        // Only the player who asked can choose the helpful answer
+        if (!Objects.equals(post.getAuthor().getId(), user.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
+        String backToPost = "redirect:/sos/" + post.getId();
+        SosReply reply = sosReplyRepository.findById(replyId).orElse(null);
+
+        if (reply == null || !Objects.equals(reply.getPost().getId(), post.getId())) {
+            redirect.addFlashAttribute("error", "That reply could not be found.");
+            return backToPost;
+        }
+        if (post.getStatus() == SosStatus.SOLVED) {
+            redirect.addFlashAttribute("error", "This SOS is already solved.");
+            return backToPost;
+        }
+        // Otherwise players could raise their own helpful count
+        if (Objects.equals(reply.getAuthor().getId(), user.getId())) {
+            redirect.addFlashAttribute("error", "You can't mark your own reply as helpful.");
+            return backToPost;
+        }
+
+        reply.setHelpful(true);
+        post.setStatus(SosStatus.SOLVED);
+        sosReplyRepository.save(reply);
+        sosPostRepository.save(post);
+
+        redirect.addFlashAttribute("success", "Marked as helpful. Your SOS is now solved.");
+        return backToPost;
+    }
+
+    // helper functions
+    private Set<String> myGameNames(User user) {
+        if (user == null) return Set.of();
+        return gameEntryRepository.findByUserIdOrderByGameNameAsc(user.getId()).stream()
+                .map(GameEntry::getGameName)
+                .map(SosController::lower)
+                .collect(Collectors.toSet());
+    }
+
+    private static String lower(String text) {
+        return text.toLowerCase(Locale.ROOT);
+    }
+
+    private String postNotFound(RedirectAttributes redirect) {
+        redirect.addFlashAttribute("error", "That SOS could not be found.");
+        return "redirect:/sos";
     }
 }

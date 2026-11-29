@@ -9,10 +9,21 @@ document.addEventListener("DOMContentLoaded", () => {
     const requestShortcutUrl = requestShortcut.href;
     const pendingNote = document.getElementById("pending-request-note");
     const pendingRequests = (form.dataset.pendingRequests || "").split("|").filter(Boolean);
-    const groups = Array.from(panel.querySelectorAll(".game-group"));
+    // Our own games; the RAWG section is filled separately below
+    const groups = Array.from(panel.querySelectorAll(".game-group:not(.rawg-group)"));
 
     const visibleOptions = () =>
-        Array.from(panel.querySelectorAll(".game-option")).filter(option => !option.parentElement.hidden);
+        Array.from(panel.querySelectorAll(".game-option"))
+            .filter(option => !option.parentElement.hidden && !option.closest("section").hidden);
+
+    // More games from RAWG while typing (US 34)
+    const rawgGroup = document.getElementById("rawg-group");
+    const rawgList = document.getElementById("rawg-results");
+    const rawgStatus = document.getElementById("rawg-status");
+    const RAWG_MIN_LENGTH = 3;
+    const RAWG_DELAY_MS = 350;
+    let rawgTimer;
+    let rawgRequest;
 
     function openPanel() {
         panel.hidden = false;
@@ -62,22 +73,110 @@ document.addEventListener("DOMContentLoaded", () => {
         const pending = pendingRequests.includes(query);
         requestLink.href = "/game-requests/new?gameName=" + encodeURIComponent(input.value.trim()) + "&from=search";
         requestLink.hidden = !query || pending;
-        // Searching all games shows matches from RAWG on the "Game not found" page (US 34)
-        rawgLink.href = "/search?game=" + encodeURIComponent(input.value.trim());
-        rawgLink.hidden = !query;
         pendingNote.hidden = !query || !pending;
+    }
+
+    // Waits until the player stops typing, then asks our server for RAWG games.
+    // Our server answers from saved results when it can, so repeat searches don't call RAWG.
+    function scheduleRawgSearch() {
+        clearTimeout(rawgTimer);
+        rawgRequest?.abort();
+        const typed = input.value.trim();
+        if (typed.length < RAWG_MIN_LENGTH) {
+            rawgGroup.hidden = true;
+            rawgList.replaceChildren();
+            return;
+        }
+        rawgLink.href = "/search?game=" + encodeURIComponent(typed);
+        rawgTimer = setTimeout(() => searchRawg(typed), RAWG_DELAY_MS);
+    }
+
+    async function searchRawg(typed) {
+        rawgRequest = new AbortController();
+        showRawgStatus("Searching more games…");
+        try {
+            const response = await fetch("/search/rawg?q=" + encodeURIComponent(typed), {
+                headers: { Accept: "application/json" },
+                signal: rawgRequest.signal
+            });
+            const type = response.headers.get("Content-Type") || "";
+            if (!response.ok || !type.includes("application/json")) throw new Error("RAWG search failed");
+            showRawgResults(await response.json());
+        } catch (error) {
+            if (error.name === "AbortError") return;
+            rawgGroup.hidden = true;
+        }
+    }
+
+    function showRawgStatus(text) {
+        rawgStatus.textContent = text;
+        rawgStatus.hidden = false;
+        rawgGroup.hidden = false;
+    }
+
+    function showRawgResults(results) {
+        rawgStatus.hidden = true;
+        rawgList.replaceChildren(...results.map(rawgItem));
+        rawgGroup.hidden = results.length === 0;
+    }
+
+    // One RAWG game: cover, name and genres, linking to "Request this game"
+    // (or marked as already requested). Built with textContent, never as HTML.
+    function rawgItem(game) {
+        const item = document.createElement("li");
+        const row = document.createElement(game.requestPending ? "div" : "a");
+        // an already-requested game isn't a link, so arrow keys skip it
+        row.className = game.requestPending ? "rawg-option is-pending" : "game-option rawg-option";
+        if (!game.requestPending) {
+            row.href = "/game-requests/new?gameName=" + encodeURIComponent(game.name) + "&from=search";
+        }
+
+        const cover = document.createElement("span");
+        cover.className = "rawg-cover";
+        cover.setAttribute("aria-hidden", "true");
+        if (game.coverUrl) {
+            const image = document.createElement("img");
+            image.src = game.coverUrl;
+            image.alt = "";
+            image.loading = "lazy";
+            image.referrerPolicy = "no-referrer";
+            image.addEventListener("error", () => image.remove());
+            cover.appendChild(image);
+        }
+
+        const text = document.createElement("span");
+        text.className = "rawg-option-text";
+        const name = document.createElement("span");
+        name.className = "rawg-option-name";
+        name.textContent = game.name;
+        text.appendChild(name);
+        if (game.genres) {
+            const genres = document.createElement("span");
+            genres.className = "rawg-option-genres";
+            genres.textContent = game.genres;
+            text.appendChild(genres);
+        }
+
+        const action = document.createElement("span");
+        action.className = "rawg-option-action";
+        action.textContent = game.requestPending ? "Requested" : "Request";
+
+        row.append(cover, text, action);
+        item.appendChild(row);
+        return item;
     }
 
     input.addEventListener("focus", openPanel);
     input.addEventListener("click", openPanel);
     input.addEventListener("input", () => {
         filter();
+        scheduleRawgSearch();
         openPanel();
     });
 
-    // Enter opens the first game still in the list, or searches for what was typed.
+    // Enter opens the first of our games still in the list, or searches for what was typed.
     form.addEventListener("submit", event => {
-        const first = visibleOptions()[0];
+        const first = visibleOptions().find(option => !option.classList.contains("rawg-option"));
         const query = input.value.trim();
         event.preventDefault();
         if (!query) return;

@@ -22,6 +22,7 @@ import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.ProfileTag;
 import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.SosReplyRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 
@@ -67,15 +68,18 @@ public class ProfileController {
     private final ProfilePictureRepository profilePictureRepository;
     private final MatchService matchService;
     private final ChatMessageRepository messageRepository;
+    private final SosReplyRepository sosReplyRepository;
 
-    public ProfileController(UserRepository userRepo, MatchService matchService, GameEntryRepository gameEntryRepo,
-            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository, ChatMessageRepository messageRepository) {
+    public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
+            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository, SosReplyRepository sosReplyRepository,
+            MatchService matchService, ChatMessageRepository messageRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
         this.matchService = matchService;
         this.messageRepository = messageRepository;
+        this.sosReplyRepository = sosReplyRepository;
     }
 
     @GetMapping("/me")
@@ -300,6 +304,7 @@ public class ProfileController {
             return "redirect:/dashboard";
         }
 
+        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
         profile.setPasswordHash("");
         profile.setEmail("");
         model.addAttribute("profile", profile);
