@@ -4,41 +4,37 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Random;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.group17.game.Models.UnknownEmailRecoveryRepository;
+import com.group17.game.Models.UnknownEmailRecoveryState;
 
 /**
- * US 60: makes "Forgot password" behave the same for emails that have no
- * recoverable account as it does for real ones. It supplies believable
- * security questions and tracks failed attempts and lockouts in memory.
+ * Keeps unknown-email recovery behavior stable across application restarts.
+ * Only a hash of the normalized email is persisted; old attempt records are
+ * deleted after the recovery window expires.
  */
 @Component
 public class UnknownEmailRecovery {
-    private static final int MAX_TRACKED = 10_000;
+    private final UnknownEmailRecoveryRepository repository;
 
-    // random per server start, so nobody can work out the fake questions for an email
-    private final String secret = HashUtil.generateRandomHash();
-
-    private final Map<String, Entry> entries = new HashMap<>();
-
-    private static class Entry {
-        int failedAttempts;
-        Instant lastFailedAt;
-        Instant lockedUntil;
+    public UnknownEmailRecovery(UnknownEmailRecoveryRepository repository) {
+        this.repository = repository;
     }
 
     private static String key(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        return HashUtil.sha256Hash(normalized);
     }
 
-    // the same email always gets the same fake questions (within one server run)
+    // Deterministic from the normalized email, so questions survive restarts.
     public List<String> questionsFor(String email) {
-        String hash = HashUtil.sha256Hash(secret + ":" + key(email));
+        String hash = key(email);
         long seed = Long.parseUnsignedLong(hash.substring(0, 16), 16);
 
         List<String> pool = new ArrayList<>(SecurityQuestions.QUESTIONS);
@@ -47,44 +43,40 @@ public class UnknownEmailRecovery {
     }
 
     // null if not locked
-    public synchronized Instant lockedUntil(String email) {
-        Entry entry = entries.get(key(email));
-        if (entry == null || entry.lockedUntil == null || !Instant.now().isBefore(entry.lockedUntil)) {
-            return null;
-        }
-        return entry.lockedUntil;
+    @Transactional(readOnly = true)
+    public Instant lockedUntil(String email) {
+        return repository.findByEmailHash(key(email))
+                .map(UnknownEmailRecoveryState::getLockedUntil)
+                .filter(until -> until != null && Instant.now().isBefore(until))
+                .orElse(null);
     }
 
     // records one failed attempt and returns how many are left (0 means locked)
-    public synchronized int recordFailure(String email, int maxAttempts, Duration lockDuration) {
+    @Transactional
+    public int recordFailure(String email, int maxAttempts, Duration lockDuration) {
         Instant now = Instant.now();
-        removeExpiredIfLarge(now, lockDuration);
+        repository.deleteExpiredBefore(now.minus(lockDuration));
 
-        Entry entry = entries.computeIfAbsent(key(email), k -> new Entry());
+        String emailHash = key(email);
+        UnknownEmailRecoveryState entry = repository.findByEmailHash(emailHash)
+                .orElseGet(() -> new UnknownEmailRecoveryState(emailHash));
 
         // old failures (from before the last lock period) don't count anymore
-        if (entry.lastFailedAt != null && entry.lastFailedAt.isBefore(now.minus(lockDuration))) {
-            entry.failedAttempts = 0;
+        if (entry.getLastFailedAt() != null && entry.getLastFailedAt().isBefore(now.minus(lockDuration))) {
+            entry.setFailedAttempts(0);
         }
 
-        entry.failedAttempts++;
-        entry.lastFailedAt = now;
+        entry.setFailedAttempts(entry.getFailedAttempts() + 1);
+        entry.setLastFailedAt(now);
 
-        int remaining = maxAttempts - entry.failedAttempts;
+        int remaining = maxAttempts - entry.getFailedAttempts();
         if (remaining <= 0) {
-            entry.lockedUntil = now.plus(lockDuration);
-            entry.failedAttempts = 0;
+            entry.setLockedUntil(now.plus(lockDuration));
+            entry.setFailedAttempts(0);
             remaining = 0;
         }
+
+        repository.save(entry);
         return remaining;
-    }
-
-    // stops someone filling memory by trying huge numbers of made-up emails
-    private void removeExpiredIfLarge(Instant now, Duration lockDuration) {
-        if (entries.size() < MAX_TRACKED) return;
-
-        entries.values().removeIf(e ->
-                (e.lockedUntil == null || !now.isBefore(e.lockedUntil))
-                && (e.lastFailedAt == null || e.lastFailedAt.isBefore(now.minus(lockDuration))));
     }
 }

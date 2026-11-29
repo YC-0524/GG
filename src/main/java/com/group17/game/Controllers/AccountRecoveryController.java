@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -42,6 +44,7 @@ public class AccountRecoveryController {
     static final int MAX_ATTEMPTS = 5;
     static final Duration LOCK_DURATION = Duration.ofMinutes(60);
     private static final long RESET_WINDOW_MS = 600 * 1000; // 10 min
+    private static final long MIN_RECOVERY_RESPONSE_NANOS = Duration.ofMillis(250).toNanos();
 
     private final UserRepository userRepository;
     private final SecurityAnswerRepository securityAnswerRepository;
@@ -72,11 +75,16 @@ public class AccountRecoveryController {
     // US 60: a real email and an unknown one must look exactly the same from here on
     @PostMapping("/forgot-password")
     public String startRecovery(@RequestParam String email, HttpSession session) {
+        return withMinimumResponseTime(() -> startRecoveryInternal(email, session));
+    }
+
+    private String startRecoveryInternal(String email, HttpSession session) {
         clearRecovery(session);
         clearReset(session);
 
-        String cleanEmail = email.trim();
-        User user = userRepository.findByEmail(cleanEmail);
+        // Use the same canonical email for lookup, session state, and fake recovery state.
+        String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmailIgnoreCase(cleanEmail);
         boolean realAccount = user != null && securityAnswerRepository.existsByUserID(user.getId());
 
         Instant lockedUntil = realAccount
@@ -93,7 +101,7 @@ public class AccountRecoveryController {
         }
         return "redirect:/auth/forgot-password/questions";
     }
-    
+
     // answer questions
     @GetMapping("/forgot-password/questions")
     public String recoveryQuestionsPage(HttpSession session, Model model) {
@@ -134,6 +142,10 @@ public class AccountRecoveryController {
 
     @PostMapping("/forgot-password/questions")
     public String checkRecoveryAnswers(HttpServletRequest request, HttpSession session) {
+        return withMinimumResponseTime(() -> checkRecoveryAnswersInternal(request, session));
+    }
+
+    private String checkRecoveryAnswersInternal(HttpServletRequest request, HttpSession session) {
         Long userId = (Long) session.getAttribute(RECOVERY_USER);
         String fakeEmail = (String) session.getAttribute(RECOVERY_EMAIL);
 
@@ -149,7 +161,7 @@ public class AccountRecoveryController {
                 return "redirect:/auth/forgot-password?error=" + encode(lockedMessage(fakeLock));
             }
 
-            // do the same hashing work as a real check so the response time looks the same
+            // Match the answer hashing work performed for real accounts.
             for (String answer : answers) {
                 SecurityQuestions.hashAnswer(0, answer);
             }
@@ -235,6 +247,25 @@ public class AccountRecoveryController {
     // helpers
     private static String encode(String text) {
         return UriUtils.encodeQueryParam(text, StandardCharsets.UTF_8);
+    }
+
+    // Keeps both account-existence paths above a shared timing floor.
+    private static <T> T withMinimumResponseTime(Supplier<T> operation) {
+        long startedAt = System.nanoTime();
+        try {
+            return operation.get();
+        } finally {
+            long remaining = MIN_RECOVERY_RESPONSE_NANOS - (System.nanoTime() - startedAt);
+            if (remaining > 0) {
+                try {
+                    long millis = remaining / 1_000_000;
+                    int nanos = (int) (remaining % 1_000_000);
+                    Thread.sleep(millis, nanos);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
     }
 
     // shared by real and unknown emails so the wrong-answer response is identical

@@ -15,6 +15,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     java.util.Optional<User> findForLike(@Param("id") Long id);
 
     User findByEmail(String email);
+    User findByEmailIgnoreCase(String email);
 
     User findByUsername(String username);
     boolean existsByUsernameIgnoreCaseAndIdNot(String username, long id);
