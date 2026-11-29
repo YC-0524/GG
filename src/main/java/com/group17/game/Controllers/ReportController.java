@@ -118,6 +118,6 @@ public class ReportController {
 
         reportRepository.save(report);
 
-        return "redirect:/report/review";
+        return "reports";
     }
 }

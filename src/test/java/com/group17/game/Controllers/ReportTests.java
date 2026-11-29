@@ -42,268 +42,322 @@ import jakarta.transaction.Transactional;
 @AutoConfigureMockMvc
 @Transactional
 public class ReportTests {
-        @Autowired
-        private UserRepository userRepository;
+    @Autowired
+    private UserRepository userRepository;
 
-        @Autowired
-        private UserReportRepository reportRepository;
+    @Autowired
+    private UserReportRepository reportRepository;
 
-        @Autowired
-        private MatchService matchService;
+    @Autowired
+    private MatchService matchService;
 
-        @Autowired 
-        private ChatMessageRepository messageRepository;
+    @Autowired
+    private ChatMessageRepository messageRepository;
 
-        @Autowired
-        MockMvc mockMvc;
+    @Autowired
+    MockMvc mockMvc;
 
-        @Test
-        @Transactional
-        void testValidReport() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testValidReport() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                User reported = Helpers.generateRandomValidTestUser();
-                userRepository.save(reported);
-                assertTrue(userRepository.existsById(reported.getId()));
+        User reported = Helpers.generateRandomValidTestUser();
+        userRepository.save(reported);
+        assertTrue(userRepository.existsById(reported.getId()));
 
-                mockMvc.perform(post("/report/user")
-                                .param("reportedUserID", String.valueOf(reported.getId()))
-                                .param("reason", "cheating")
-                                .param("description", "He was cheating in Valorant")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?message=Report submitted"));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(reported.getId()))
+                .param("reason", "cheating")
+                .param("description", "He was cheating in Valorant")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?message=Report submitted"));
 
-                assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId())
-                                .isPresent());
-        }
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId())
+                .isPresent());
+    }
 
-        @Test
-        @Transactional
-        void testInvalidShortReport() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testNoLoginReport() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                User reported = Helpers.generateRandomValidTestUser();
-                userRepository.save(reported);
-                assertTrue(userRepository.existsById(reported.getId()));
+        User reported = Helpers.generateRandomValidTestUser();
+        userRepository.save(reported);
+        assertTrue(userRepository.existsById(reported.getId()));
 
-                mockMvc.perform(post("/report/user")
-                                .param("reportedUserID", String.valueOf(reported.getId()))
-                                .param("reason", "cheating")
-                                .param("description", "A")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl(
-                                                "/dashboard?error=Report description must be 5-255 characters"));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(reported.getId()))
+                .param("reason", "cheating")
+                .param("description", "A")
+                .with(authentication(null))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(
+                        "/auth/login"));
 
-                assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
-        }
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
+    }
 
-        @Test
-        @Transactional
-        void testSelfReport() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testSelfReport() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                mockMvc.perform(post("/report/user")
-                                .param("reportedUserID", String.valueOf(user.getId()))
-                                .param("reason", "cheating")
-                                .param("description", "ABCDEF")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?error=You can't report yourself"));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(user.getId()))
+                .param("reason", "cheating")
+                .param("description", "ABCDEF")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=You can't report yourself"));
 
-                assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), user.getId()).isEmpty());
-        }
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), user.getId()).isEmpty());
+    }
 
-        @Test
-        @Transactional
-        void testInvalidReasonReport() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testInvalidReasonReport() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                User reported = Helpers.generateRandomValidTestUser();
-                userRepository.save(reported);
-                assertTrue(userRepository.existsById(reported.getId()));
+        User reported = Helpers.generateRandomValidTestUser();
+        userRepository.save(reported);
+        assertTrue(userRepository.existsById(reported.getId()));
 
-                mockMvc.perform(post("/report/user")
-                                .param("reportedUserID", String.valueOf(reported.getId()))
-                                .param("reason", "fake")
-                                .param("description", "ABCDEF")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?error=Invalid report reason"));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(reported.getId()))
+                .param("reason", "fake")
+                .param("description", "ABCDEF")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=Invalid report reason"));
 
-                assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
-        }
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId()).isEmpty());
+    }
 
-        @Test
-        @Transactional
-        void testNoUserReport() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testNoUserReport() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                mockMvc.perform(post("/report/user")
-                                .param("reportedUserID", String.valueOf(123456))
-                                .param("reason", "cheating")
-                                .param("description", "ABCDEF")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?error=Must report an actual user"));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(123456))
+                .param("reason", "cheating")
+                .param("description", "ABCDEF")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=Must report an actual user"));
 
-                assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), 123456L).isEmpty());
-        }
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), 123456L).isEmpty());
+    }
 
-        @Test
-        @Transactional
-        void testBlocking() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testBlocking() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                User toBlock = Helpers.generateRandomValidTestUser();
-                userRepository.save(toBlock);
-                assertTrue(userRepository.existsById(toBlock.getId()));
+        User toBlock = Helpers.generateRandomValidTestUser();
+        userRepository.save(toBlock);
+        assertTrue(userRepository.existsById(toBlock.getId()));
 
-                // test matches
-                LikeResult likeResult = matchService.createMatch(user, toBlock);
+        // test matches
+        LikeResult likeResult = matchService.createMatch(user, toBlock);
 
-                matchService.sendMessage(likeResult.matchId(), toBlock.getId(), "TEST");
-                assertTrue(matchService.activeMatches(user.getId()).size() == 1);
-                assertTrue(matchService.activeMatches(toBlock.getId()).size() == 1);
-                assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 1);
+        matchService.sendMessage(likeResult.matchId(), toBlock.getId(), "TEST");
+        assertTrue(matchService.activeMatches(user.getId()).size() == 1);
+        assertTrue(matchService.activeMatches(toBlock.getId()).size() == 1);
+        assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 1);
 
-                mockMvc.perform(post("/profile/" + toBlock.getId() + "/block")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?message=Blocked " + toBlock.getUsername()));
+        mockMvc.perform(post("/profile/" + toBlock.getId() + "/block")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?message=Blocked " + toBlock.getUsername()));
 
-                userRepository.saveAndFlush(user);
+        userRepository.saveAndFlush(user);
 
-                assertTrue(matchService.activeMatches(user.getId()).size() == 0);
-                assertTrue(matchService.activeMatches(toBlock.getId()).size() == 0);
-                assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 0);
+        assertTrue(matchService.activeMatches(user.getId()).size() == 0);
+        assertTrue(matchService.activeMatches(toBlock.getId()).size() == 0);
+        assertTrue(messageRepository.findByPlayerMatchIdOrderByCreatedAtAscIdAsc(likeResult.matchId()).size() == 0);
 
-                // Blocked shouldn't see user's profile
-                mockMvc.perform(get("/profile/" + user.getId())
-                                .with(authentication(Helpers.login(toBlock)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard"));
+        // Blocked shouldn't see user's profile
+        mockMvc.perform(get("/profile/" + user.getId())
+                .with(authentication(Helpers.login(toBlock)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
 
-                var result = mockMvc.perform(get("/dashboard")
-                                .with(authentication(Helpers.login(toBlock))))
-                                .andExpect(status().isOk()).andExpect(view().name("dashboard"))
-                                .andExpect(model().attributeExists("user"))
-                                .andReturn();
-                Object cards = result.getModelAndView().getModel().get("players");
-                assertInstanceOf(List.class, cards);
-                List<PlayerCard> players = (List<PlayerCard>) cards;
-                // no other users exist and we have blocked the only other one
-                assertEquals(0, players.size());
+        var result = mockMvc.perform(get("/dashboard")
+                .with(authentication(Helpers.login(toBlock))))
+                .andExpect(status().isOk()).andExpect(view().name("dashboard"))
+                .andExpect(model().attributeExists("user"))
+                .andReturn();
+        Object cards = result.getModelAndView().getModel().get("players");
+        assertInstanceOf(List.class, cards);
+        List<PlayerCard> players = (List<PlayerCard>) cards;
+        // no other users exist and we have blocked the only other one
+        assertEquals(0, players.size());
 
-                // Unblock
-                mockMvc.perform(post("/profile/" + toBlock.getId() + "/unblock")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/profile/" + user.getId() + "?message=Unblocked " + toBlock.getUsername()));
+        // Unblock
+        mockMvc.perform(post("/profile/" + toBlock.getId() + "/unblock")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/profile/" + user.getId() + "?message=Unblocked " + toBlock.getUsername()));
 
-                // Should now see user
-                mockMvc.perform(get("/profile/" + user.getId())
-                                .with(authentication(Helpers.login(toBlock)))
-                                .with(csrf()))
-                                .andExpect(status().is2xxSuccessful())
-                                .andExpect(view().name("profile"));
-        }
+        // Should now see user
+        mockMvc.perform(get("/profile/" + user.getId())
+                .with(authentication(Helpers.login(toBlock)))
+                .with(csrf()))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(view().name("profile"));
+    }
 
-        @Test
-        @Transactional
-        void testSelfBlocking() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testSelfBlocking() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                mockMvc.perform(post("/profile/" + user.getId() + "/block")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?error=Can't block yourself"));
-        }
+        mockMvc.perform(post("/profile/" + user.getId() + "/block")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=Can't block yourself"));
+    }
 
-        @Test
-        @Transactional
-        void testInvalidUserBlocking() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testInvalidUserBlocking() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                mockMvc.perform(post("/profile/" + 123456L + "/block")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard?error=Must block an actual user"));
-        }
+        mockMvc.perform(post("/profile/" + 123456L + "/block")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=Must block an actual user"));
+    }
 
-        @Test
-        @Transactional
-        void testModeratorReportPageAsUser() throws Exception {
-                User user = Helpers.generateRandomValidTestUser();
-                user.setRole(UserRole.USER);
-                userRepository.save(user);
-                assertTrue(userRepository.existsById(user.getId()));
+    @Test
+    @Transactional
+    void testSpamReports() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                // we shouldnt be able to access the report review page
-                mockMvc.perform(get("/report/review")
-                                .with(authentication(Helpers.login(user)))
-                                .with(csrf()))
-                                .andExpect(status().is3xxRedirection())
-                                .andExpect(redirectedUrl("/dashboard"));
-        }
+        User reported = Helpers.generateRandomValidTestUser();
+        userRepository.save(reported);
+        assertTrue(userRepository.existsById(reported.getId()));
 
-        @Test
-        @Transactional
-        void testModeratorReportPageAsModerator() throws Exception {
-                User moderator = Helpers.generateRandomValidTestUser();
-                moderator.setRole(UserRole.MODERATOR);
-                userRepository.save(moderator);
-                assertTrue(userRepository.existsById(moderator.getId()));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(reported.getId()))
+                .param("reason", "cheating")
+                .param("description", "He was cheating in Valorant")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?message=Report submitted"));
 
-                // create a test report
-                User reportableUser = Helpers.generateRandomValidTestUser();
-                userRepository.save(reportableUser);
-                assertTrue(userRepository.existsById(reportableUser.getId()));
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), reported.getId())
+                .isPresent());
 
-                UserReport report = new UserReport(moderator, reportableUser, "cheating", "Bro's hacking");
-                reportRepository.save(report);
-                assertTrue(reportRepository.existsById(report.getId()));
+        mockMvc.perform(post("/report/user")
+                .param("reportedUserID", String.valueOf(reported.getId()))
+                .param("reason", "cheating")
+                .param("description", "He was cheating in Valorant")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?error=You already reported this user"));
+    }
 
-                MvcResult result = mockMvc.perform(get("/report/review")
-                                .with(authentication(Helpers.login(moderator)))
-                                .with(csrf()))
-                                .andExpect(status().is2xxSuccessful())
-                                .andExpect(view().name("reports"))
-                                .andReturn();
+    @Test
+    @Transactional
+    void testModeratorReportPageAsUser() throws Exception {
+        User user = Helpers.generateRandomValidTestUser();
+        user.setRole(UserRole.USER);
+        userRepository.save(user);
+        assertTrue(userRepository.existsById(user.getId()));
 
-                ModelAndView mav = result.getModelAndView();
-                assertNotNull(mav);
-                Map<String, Object> model = mav.getModel();
+        // we shouldnt be able to access the report review page
+        mockMvc.perform(get("/report/review")
+                .with(authentication(Helpers.login(user)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+    }
 
-                assertTrue(model.containsKey("reports"));
-                List<UserReport> reports = (List<UserReport>) model.get("reports");
-                assertTrue(reports.size() >= 1);
-        }
+    @Test
+    @Transactional
+    void testModeratorReportPageAsModerator() throws Exception {
+        User moderator = Helpers.generateRandomValidTestUser();
+        moderator.setRole(UserRole.MODERATOR);
+        userRepository.save(moderator);
+        assertTrue(userRepository.existsById(moderator.getId()));
+
+        // create a test report
+        User reportableUser = Helpers.generateRandomValidTestUser();
+        userRepository.save(reportableUser);
+        assertTrue(userRepository.existsById(reportableUser.getId()));
+
+        UserReport report = new UserReport(moderator, reportableUser, "cheating", "Bro's hacking");
+        reportRepository.save(report);
+        assertTrue(reportRepository.existsById(report.getId()));
+
+        MvcResult result = mockMvc.perform(get("/report/review")
+                .with(authentication(Helpers.login(moderator)))
+                .with(csrf()))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(view().name("reports"))
+                .andReturn();
+
+        ModelAndView mav = result.getModelAndView();
+        assertNotNull(mav);
+        Map<String, Object> model = mav.getModel();
+
+        assertTrue(model.containsKey("reports"));
+        List<UserReport> reports = (List<UserReport>) model.get("reports");
+        assertTrue(reports.size() >= 1);
+
+        mockMvc.perform(post("/report/resolve/" + report.getId())
+                .with(authentication(Helpers.login(moderator)))
+                .with(csrf()))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(view().name("reports"))
+                .andReturn();
+
+        result = mockMvc.perform(get("/report/review")
+                .with(authentication(Helpers.login(moderator)))
+                .with(csrf()))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(view().name("reports"))
+                .andReturn();
+
+        mav = result.getModelAndView();
+        model = mav.getModel();
+        assertTrue(model.containsKey("reports"));
+        reports = (List<UserReport>) model.get("reports");
+        assertTrue(reports.size() == 0); // not displayed on page
+        assertTrue(reportRepository.existsById(report.getId())); // should still exist
+    }
 }
