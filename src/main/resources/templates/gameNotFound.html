@@ -21,6 +21,33 @@
                 </a>
                 <a th:href="@{/search}">Back to search</a>
             </div>
+
+            <!-- Games from RAWG that match what was typed (US 34) -->
+            <section class="rawg-results-section" th:unless="${#lists.isEmpty(rawgResults)}"
+                aria-labelledby="rawg-results-title">
+                <h3 id="rawg-results-title">Did you mean one of these?</h3>
+                <ul class="rawg-results">
+                    <li class="rawg-result" th:each="game : ${rawgResults}">
+                        <img th:if="${game.coverUrl() != null}" th:src="${game.coverUrl()}" alt=""
+                            loading="lazy" referrerpolicy="no-referrer">
+                        <div class="rawg-result-info">
+                            <h4 th:text="${game.name()}">Hollow Knight</h4>
+                            <p class="rawg-result-genres" th:unless="${#strings.isEmpty(game.genres())}"
+                                th:text="${game.genres()}">Action, Platformer</p>
+                            <a th:if="${game.gamePageSlug() != null}"
+                                th:href="@{/search/{slug}(slug=${game.gamePageSlug()})}">Find players</a>
+                            <span th:if="${game.gamePageSlug() == null and game.requestPending()}"
+                                class="muted-text">Already requested</span>
+                            <a th:if="${game.gamePageSlug() == null and !game.requestPending()}"
+                                th:href="@{/game-requests/new(gameName=${game.name()},from='search')}">Request this game</a>
+                        </div>
+                    </li>
+                </ul>
+            </section>
+
+            <p class="rawg-credit">
+                <a href="https://rawg.io" target="_blank" rel="noopener noreferrer">Data from RAWG</a>
+            </p>
         </main>
     </div>
 </body>

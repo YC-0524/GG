@@ -16,9 +16,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.group17.game.Utilities.GameCatalog;
 import com.group17.game.Utilities.AvailableGameCatalog;
+import com.group17.game.Utilities.RawgService;
 
 import com.group17.game.DTOs.GamePlayer;
 import com.group17.game.DTOs.PlayerCard;
+import com.group17.game.DTOs.RawgResult;
 import com.group17.game.Models.ActivityStatus;
 import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.User;
@@ -48,14 +50,37 @@ public class GameSearchController {
     private final AvailableGameCatalog availableGameCatalog;
     private final GameRequestRepository gameRequestRepository;
     private final ProfileTagRepository profileTagRepository;
+    private final RawgService rawgService;
 
     public GameSearchController(GameEntryRepository gameEntryRepository, AvailableGameCatalog availableGameCatalog,
-            GameRequestRepository gameRequestRepository, ProfileTagRepository profileTagRepository)
+            GameRequestRepository gameRequestRepository, ProfileTagRepository profileTagRepository,
+            RawgService rawgService)
     {
         this.gameEntryRepository = gameEntryRepository;
         this.availableGameCatalog = availableGameCatalog;
         this.gameRequestRepository = gameRequestRepository;
         this.profileTagRepository = profileTagRepository;
+        this.rawgService = rawgService;
+    }
+
+    // Games from RAWG matching what the player typed (US 34). Only shown; adding one to our
+    // game list still goes through a game request and a moderator.
+    private List<RawgResult> rawgResults(String typed)
+    {
+        Set<String> pending = gameRequestRepository.findByStatusOrderByCreatedAtDesc(RequestStatus.PENDING).stream()
+                .map(request -> request.getGameName().strip().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Map<String, String> approved = availableGameCatalog.all().keySet().stream()
+                .collect(Collectors.toMap(game -> game.strip().toLowerCase(Locale.ROOT), game -> game, (a, b) -> a));
+
+        return rawgService.search(typed).stream()
+                .map(game -> {
+                    String key = game.getName().strip().toLowerCase(Locale.ROOT);
+                    String approvedGame = approved.get(key);
+                    return new RawgResult(game.getName(), game.getCoverUrl(), game.getGenres(),
+                            approvedGame == null ? null : slug(approvedGame), pending.contains(key));
+                })
+                .toList();
     }
 
     @GetMapping("")
@@ -80,6 +105,7 @@ public class GameSearchController {
                 model.addAttribute("missingGame", typed);
                 model.addAttribute("requestPending",
                         gameRequestRepository.existsByGameNameIgnoreCaseAndStatus(typed, RequestStatus.PENDING));
+                model.addAttribute("rawgResults", rawgResults(typed));
                 return "gameNotFound";
             }
         }

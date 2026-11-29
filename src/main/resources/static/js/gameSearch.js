@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const panel = document.getElementById("game-search-panel");
     const empty = document.getElementById("game-search-empty");
     const requestLink = document.getElementById("game-request-link");
+    const rawgLink = document.getElementById("game-rawg-link");
     const requestShortcut = document.getElementById("game-request-shortcut");
     const requestShortcutUrl = requestShortcut.href;
     const pendingNote = document.getElementById("pending-request-note");
@@ -61,6 +62,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const pending = pendingRequests.includes(query);
         requestLink.href = "/game-requests/new?gameName=" + encodeURIComponent(input.value.trim()) + "&from=search";
         requestLink.hidden = !query || pending;
+        // Searching all games shows matches from RAWG on the "Game not found" page (US 34)
+        rawgLink.href = "/search?game=" + encodeURIComponent(input.value.trim());
+        rawgLink.hidden = !query;
         pendingNote.hidden = !query || !pending;
     }
 

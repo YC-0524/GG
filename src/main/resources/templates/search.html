@@ -55,6 +55,7 @@
 
                         <div class="game-search-empty" id="game-search-empty" hidden>
                             <span>No games found</span>
+                            <a id="game-rawg-link" href="/search">Search all games</a>
                             <a class="button-link" id="game-request-link" href="/game-requests/new?from=search">Request this game</a>
                             <span id="pending-request-note" hidden>Already requested, waiting for a moderator</span>
                         </div>
@@ -66,6 +67,10 @@
 
             <p class="form-message" th:if="${success}" th:text="${success}" role="status"></p>
             <p class="form-message error" th:if="${error}" th:text="${error}" role="alert"></p>
+
+            <p class="rawg-credit">
+                <a href="https://rawg.io" target="_blank" rel="noopener noreferrer">Data from RAWG</a>
+            </p>
         </div>
     </div>
     <script src="/js/gameSearch.js" defer></script>
