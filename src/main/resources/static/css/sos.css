@@ -292,3 +292,51 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* US 53 styles */
+.sos-meta > .sos-status.is-solved {
+    background: rgb(126 226 168 / 15%);
+}
+
+.sos-replies {
+    display: grid;
+    gap: 1rem;
+    margin-top: 0.5rem;
+}
+
+.sos-replies h3 {
+    margin: 0;
+}
+
+.sos-reply.is-helpful {
+    border-color: var(--success-color);
+}
+
+.sos-helpful-badge {
+    justify-self: start;
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--success-color);
+    border-radius: 999px;
+    background: rgb(126 226 168 / 15%);
+    color: var(--success-color);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.sos-reply-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+}
+
+.sos-helpful-button {
+    background: transparent;
+    color: var(--success-color);
+    font-size: 0.85rem;
+}
+
+.sos-helpful-button:hover {
+    border-color: var(--success-color);
+}

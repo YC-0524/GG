@@ -54,3 +54,12 @@ if (hashtagInput) {
     hashtagInput.addEventListener("input", updateHashtags);
     updateHashtags();
 }
+
+// US 53
+document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+        if (!window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+        }
+    });
+});

@@ -16,6 +16,9 @@ import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.PlayerLikeRepository;
 import com.group17.game.Models.RequestStatus;
 import com.group17.game.Models.SosPostRepository;
+import com.group17.game.Models.SosReply;
+import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
@@ -37,10 +40,11 @@ public class AdminController {
     private final GameEntryRepository gameEntryRepository;
     private final SosPostRepository sosPostRepository;
     private final MatchService matchService;
+    private final SosReplyRepository sosReplyRepository;
 
     public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        MatchService matchService, SosPostRepository sosPostRepository) {
+        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
@@ -49,6 +53,7 @@ public class AdminController {
         this.gameEntryRepository = gameEntryRepository;
         this.sosPostRepository = sosPostRepository;
         this.matchService = matchService;
+        this.sosReplyRepository = sosReplyRepository;
     }
 
     // suspends user
@@ -131,6 +136,14 @@ public class AdminController {
         matchService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
         sosPostRepository.deleteByAuthorId(id);
+
+        // US 53: a post whose helpful answer is being deleted goes back to Open
+        for (SosReply reply : sosReplyRepository.findByAuthorIdAndHelpfulTrue(id)) {
+            reply.getPost().setStatus(SosStatus.OPEN);
+        }
+        // their replies, and other players' replies on their posts, must go before the posts
+        sosReplyRepository.deleteByAuthorId(id);
+        sosReplyRepository.deleteByPostAuthorId(id);
 
         userRepository.delete(target);
         return "redirect:/dashboard/admin";

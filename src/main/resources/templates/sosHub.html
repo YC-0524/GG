@@ -72,7 +72,7 @@
                 <li th:each="post : ${posts}">
                     <article class="sos-card">
                         <div class="sos-meta">
-                            <span class="sos-status" th:text="${post.status.label}">Open</span>
+                            <span class="sos-status" th:classappend="${post.status.name() == 'SOLVED'} ? 'is-solved'" th:text="${post.status.label}">Open</span>
                             <span class="sos-game" th:text="${post.gameName}">Minecraft</span>
                             <span class="sos-type" th:text="${post.type.label}">Single-player tips</span>
                         </div>

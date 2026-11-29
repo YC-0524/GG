@@ -19,6 +19,7 @@ import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.ProfileTag;
 import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.SosReplyRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 
@@ -63,13 +64,15 @@ public class ProfileController {
     private final GameEntryRepository gameEntryRepository;
     private final ProfileTagRepository profileTagRepository;
     private final ProfilePictureRepository profilePictureRepository;
+    private final SosReplyRepository sosReplyRepository;
 
     public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
-            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository) {
+            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository, SosReplyRepository sosReplyRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
+        this.sosReplyRepository = sosReplyRepository;
     }
 
     @GetMapping("/me")
@@ -248,6 +251,7 @@ public class ProfileController {
         model.addAttribute("user", user);
         model.addAttribute("games", gameEntryRepository.findByUserIdOrderByGameNameAsc(userID));
         model.addAttribute("tags", profileTagRepository.findAllByUserId(userID));
+        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
         // Only the owner gets a link to edit their list
         boolean isOwner = user != null && user.getId() == userID;
         model.addAttribute("isOwner", isOwner);
