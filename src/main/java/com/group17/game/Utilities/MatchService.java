@@ -33,6 +33,7 @@ import com.group17.game.Models.User;
 public class MatchService {
     public static final String CHAT_UNAVAILABLE = "That chat is no longer available.";
     public static final String EMPTY_MESSAGE = "Type a message first.";
+    public static final String BLOCKED_MESSAGE = "Unable to send messages to blocked users.";
     public static final String MESSAGE_TOO_LONG = "Messages can be up to " + ChatMessage.MAX_LENGTH + " characters.";
     private static final int PREVIEW_LENGTH = 60;
 
@@ -53,6 +54,10 @@ public class MatchService {
     public LikeResult createMatch(User liker, User other) {
         long userAId = Math.min(liker.getId(), other.getId());
         long userBId = Math.max(liker.getId(), other.getId());
+        if (liker.hasBlockedUser(other.getId()) || other.hasBlockedUser(liker.getId())) {
+            return LikeResult.noMatch();
+        }
+
         if (matches.findByUserAIdAndUserBId(userAId, userBId).isPresent()) {
             return LikeResult.noMatch();
         }
@@ -143,6 +148,10 @@ public class MatchService {
     @Transactional
     public void sendMessage(long matchId, long userId, String text) {
         PlayerMatch match = requireOpenMatch(matchId, userId);
+        if (match.getUserA().hasBlockedUser(match.getUserB().getId()) 
+            || match.getUserB().hasBlockedUser(match.getUserA().getId())) {
+            throw new IllegalArgumentException(BLOCKED_MESSAGE);
+        }
 
         String body = text == null ? "" : text.replace("\r\n", "\n").strip();
         if (body.isEmpty()) {
