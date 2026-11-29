@@ -1,6 +1,7 @@
 // Group chat page (US 49): keeps the newest message in view, shows local times,
 // counts characters, and checks for new messages every few seconds
 const POLL_MS = 4000;
+const MESSAGE_OVERLAP_MS = 2 * 60 * 1000;
 
 const chat = document.getElementById("chat");
 const list = document.getElementById("chat-messages");
@@ -20,16 +21,16 @@ function showLocalTime(time) {
     }
 }
 
-function scrollToNewest() {
-    list.scrollTop = list.scrollHeight;
-}
-
-function lastMessageId() {
-    const last = list.querySelector("li:last-child");
-    return last ? Number(last.dataset.messageId) : 0;
+function lastMessageTime() {
+    const times = list.querySelectorAll("time[datetime]");
+    if (times.length === 0) return null;
+    return times[times.length - 1].getAttribute("datetime");
 }
 
 function addMessage(message) {
+    // The overlap poll can return messages we've already rendered. Deduplicate by stable DB id.
+    if (list.querySelector(`[data-message-id="${CSS.escape(String(message.id))}"]`)) return;
+
     const item = document.createElement("li");
     item.className = `chat-message ${message.mine ? "mine" : "theirs"}`;
     item.dataset.messageId = message.id;
@@ -55,7 +56,16 @@ function addMessage(message) {
     showLocalTime(time);
 
     item.append(who, bubble, time);
-    list.append(item);
+
+    // Delayed commits can surface an older message after newer ones. Keep the display chronological.
+    const itemTime = Date.parse(message.sentAtIso);
+    const itemId = Number(message.id);
+    const before = Array.from(list.children).find((existing) => {
+        const existingTime = Date.parse(existing.querySelector("time").getAttribute("datetime"));
+        const existingId = Number(existing.dataset.messageId);
+        return existingTime > itemTime || (existingTime === itemTime && existingId > itemId);
+    });
+    list.insertBefore(item, before || null);
     empty.hidden = true;
 }
 
@@ -67,7 +77,13 @@ function closeChat() {
 
 async function checkForMessages() {
     try {
-        const response = await fetch(`/groups/${groupId}/messages?after=${lastMessageId()}`, {
+        const lastTime = lastMessageTime();
+        const params = new URLSearchParams();
+        if (lastTime) {
+            // Re-query a short window so lower-ID messages committed late are still discovered.
+            params.set("afterCreatedAt", new Date(Date.parse(lastTime) - MESSAGE_OVERLAP_MS).toISOString());
+        }
+        const response = await fetch(`/groups/${groupId}/messages?${params}`, {
             credentials: "same-origin",
             headers: { Accept: "application/json" }
         });
@@ -83,6 +99,10 @@ async function checkForMessages() {
     } catch (error) {
         // offline for a moment; try again on the next check
     }
+}
+
+function scrollToNewest() {
+    list.scrollTop = list.scrollHeight;
 }
 
 function updateCount() {
