@@ -322,8 +322,14 @@ class SosReplyTests {
         mockMvc.perform(get("/profile/" + helper.getId()).with(loginAs(asker)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Helpful SOS answers: 2")));
+    }
+
+    @Test
+    void profileWithNoHelpfulAnswersShowsZero() throws Exception {
+        User asker = register("Asker");
 
         mockMvc.perform(get("/profile/" + asker.getId()).with(loginAs(asker)))
+                .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Helpful SOS answers: 0")));
     }
 

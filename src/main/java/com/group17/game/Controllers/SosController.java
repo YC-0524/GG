@@ -213,7 +213,7 @@ public class SosController {
             return "redirect:/auth/login";
         }
 
-        SosPost post = sosPostRepository.findById(id).orElse(null);
+        SosPost post = sosPostRepository.findWithLockById(id).orElse(null);
         if (post == null) {
             return postNotFound(redirect);
         }
