@@ -38,6 +38,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.http.MediaType;
 
 
 @Controller 
@@ -46,6 +48,8 @@ public class GameSearchController {
     static final String RECENT_GAMES = "recentGames";
     static final int MAX_RECENT_GAMES = 3;
     static final int MAX_RECOMMENDED_GAMES = 3;
+    static final int MIN_RAWG_SEARCH_LENGTH = 3;
+    static final int MAX_RAWG_DROPDOWN_RESULTS = 8;
 
     private final GameEntryRepository gameEntryRepository;
     private final AvailableGameCatalog availableGameCatalog;
@@ -81,6 +85,26 @@ public class GameSearchController {
                     return new RawgResult(game.getName(), game.getCoverUrl(), game.getGenres(),
                             approvedGame == null ? null : slug(approvedGame), pending.contains(key));
                 })
+                .toList();
+    }
+
+    // RAWG games for the search dropdown, fetched while the player types (US 34).
+    // Games already in our list are left out because the dropdown lists them already.
+    // Short searches return nothing, so RAWG isn't asked about every one or two letters.
+    // Needs a login like the rest of search (@CurrentUser), so visitors can't use up our RAWG quota.
+    @GetMapping(value = "/rawg", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public List<RawgResult> rawgDropdown(@RequestParam(name = "q", defaultValue = "") String query,
+            @CurrentUser User user)
+    {
+        String typed = query.strip();
+        if (typed.length() < MIN_RAWG_SEARCH_LENGTH)
+        {
+            return List.of();
+        }
+        return rawgResults(typed).stream()
+                .filter(result -> result.gamePageSlug() == null)
+                .limit(MAX_RAWG_DROPDOWN_RESULTS)
                 .toList();
     }
 
