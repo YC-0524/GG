@@ -12,6 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
+
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -199,10 +202,14 @@ public class GroupChatService {
     // Throws IllegalArgumentException with a message for the player.
     @Transactional
     public void addMembers(long groupId, long userId, List<Long> ids) {
-        GroupMember me = requireMember(groupId, userId);
-        GroupChat group = me.getGroupChat();
+        GroupChat group = groups.findByIdForUpdate(groupId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
         if (group.getCreator().getId() != userId) {
             throw new IllegalArgumentException(ONLY_CREATOR);
+        }
+        if (members.findByGroupChatIdAndUserId(groupId, userId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 
         Set<Long> wanted = distinct(ids);
@@ -227,8 +234,12 @@ public class GroupChatService {
             }
         }
 
-        for (Long id : wanted) {
-            members.save(new GroupMember(group, mine.get(id)));
+        try {
+            for (Long id : wanted) {
+                members.saveAndFlush(new GroupMember(group, mine.get(id)));
+            }
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException(ALREADY_IN);
         }
     }
 
@@ -236,10 +247,10 @@ public class GroupChatService {
     // creator. When the last member leaves the group is deleted. Returns the group's name.
     @Transactional
     public String leave(long groupId, long userId) {
-        GroupMember me = requireMember(groupId, userId);
-        GroupChat group = me.getGroupChat();
+        GroupChat group = groups.findByIdForUpdate(groupId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         String name = group.getName();
-        removeMember(group, userId);
+        removeLockedMember(group, userId);
         return name;
     }
 
@@ -256,34 +267,39 @@ public class GroupChatService {
     @Transactional
     public void deleteAllForUser(long userId) {
         messages.deleteAllBySender(userId);
-        for (GroupMember mine : members.findForUser(userId)) {
-            removeMember(mine.getGroupChat(), userId);
+        for (GroupMember mine : List.copyOf(members.findForUser(userId))) {
+            GroupChat group = groups.findByIdForUpdate(mine.getGroupChat().getId()).orElse(null);
+            if (group != null) {
+                removeLockedMember(group, userId);
+            }
         }
     }
 
-        private void removeMember(GroupChat staleGroup, long userId) {
-        // reload it, because an earlier bulk delete may have cleared the persistence context
-        GroupChat group = groups.findWithCreator(staleGroup.getId()).orElse(null);
-        if (group == null) {
-            return;
-        }
-
+    private void removeLockedMember(GroupChat group, long userId) {
         List<GroupMember> all = members.findMembers(group.getId());
         GroupMember leaving = all.stream().filter(m -> m.getUser().getId() == userId).findFirst().orElse(null);
         if (leaving == null) {
             return;
         }
-        // oldest member first, so the next creator is the longest-standing member
-        List<GroupMember> rest = all.stream().filter(m -> m != leaving).toList();
 
+        // Remove first, then determine the next creator from the remaining rows under the
+        // same group-row lock. This prevents a concurrent leave from choosing a departed member.
         members.delete(leaving);
         members.flush();
 
+        List<GroupMember> rest = members.findMembers(group.getId());
         if (rest.isEmpty()) {
             messages.deleteAllForGroup(group.getId());
             groups.deleteById(group.getId());
         } else if (group.getCreator().getId() == userId) {
             group.setCreator(rest.get(0).getUser());
+        }
+    }
+
+    private void removeMember(GroupChat staleGroup, long userId) {
+        GroupChat group = groups.findByIdForUpdate(staleGroup.getId()).orElse(null);
+        if (group != null) {
+            removeLockedMember(group, userId);
         }
     }
 
