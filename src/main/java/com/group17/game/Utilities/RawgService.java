@@ -1,57 +1,93 @@
 package com.group17.game.Utilities;
 
-import tools.jackson.databind.JsonNode;
-import com.group17.game.Models.CatalogGame;
-import com.group17.game.Models.CatalogGameRepository;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import com.group17.game.Models.RawgGame;
+import com.group17.game.Models.RawgGameRepository;
+import com.group17.game.Models.RawgSearch;
+import com.group17.game.Models.RawgSearchRepository;
+
+import tools.jackson.databind.JsonNode;
+
+// Searches thousands of games through RAWG (US 34).
+// Results are saved in rawg_games, and each search text sent to RAWG is saved in rawg_searches,
+// so a repeat search is answered from our database without calling RAWG again.
 @Service
 public class RawgService {
+    private static final Logger log = LoggerFactory.getLogger(RawgService.class);
 
     private static final String BASE_URL = "https://api.rawg.io/api/games";
+    static final Duration TIMEOUT = Duration.ofSeconds(3);
+    // ask RAWG again after this long, so new releases still show up
+    static final Duration REFRESH_AFTER = Duration.ofDays(30);
+    static final int PAGE_SIZE = 20;
 
-    private final CatalogGameRepository catalogGames;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RawgGameRepository rawgGames;
+    private final RawgSearchRepository rawgSearches;
+    private final RestTemplate restTemplate;
 
-    @Value("${rawg.api.key}")
+    // Empty when RAWG_API_KEY isn't set (e.g. in tests): then only saved results are shown.
+    @Value("${rawg.api.key:}")
     private String apiKey;
 
-    public RawgService(CatalogGameRepository catalogGames) {
-        this.catalogGames = catalogGames;
+    public RawgService(RawgGameRepository rawgGames, RawgSearchRepository rawgSearches) {
+        this.rawgGames = rawgGames;
+        this.rawgSearches = rawgSearches;
+
+        // Don't let a slow RAWG hang the search page
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(TIMEOUT);
+        requestFactory.setReadTimeout(TIMEOUT);
+        this.restTemplate = new RestTemplate(requestFactory);
     }
 
-    // Returns cached games first; only calls RAWG when our database has no match.
-    public List<CatalogGame> search(String query) {
+    public List<RawgGame> search(String query) {
         if (query == null || query.isBlank()) {
             return List.of();
         }
-        String q = query.strip();
+        String text = query.strip();
+        String key = text.toLowerCase(Locale.ROOT);
 
-        List<CatalogGame> cached = catalogGames.findTop20ByGameNameContainingIgnoreCase(q);
-        if (!cached.isEmpty() || apiKey == null || apiKey.isBlank()) {
-            return cached;
+        if (apiKey != null && !apiKey.isBlank() && needsFetch(key)) {
+            try {
+                fetchAndSave(text);
+                RawgSearch search = rawgSearches.findByQuery(key).orElseGet(() -> new RawgSearch(key, Instant.now()));
+                search.setSearchedAt(Instant.now());
+                rawgSearches.save(search);
+            } catch (Exception e) {
+                // RAWG is down, slow or rejected the request (e.g. wrong API key): show what we have saved.
+                // The search isn't recorded, so the next one tries RAWG again.
+                log.warn("RAWG search for \"{}\" failed: {}", text, e.toString());
+            }
         }
 
-        try {
-            fetchAndSave(q);
-        } catch (Exception e) {
-            // RAWG is down or rejected the request: fall back to whatever we have.
-            return cached;
-        }
-        return catalogGames.findTop20ByGameNameContainingIgnoreCase(q);
+        return rawgGames.findTop20ByNameContainingIgnoreCaseOrderByNameAsc(text);
+    }
+
+    private boolean needsFetch(String key) {
+        Optional<RawgSearch> previous = rawgSearches.findByQuery(key);
+        return previous.isEmpty() || previous.get().getSearchedAt().isBefore(Instant.now().minus(REFRESH_AFTER));
     }
 
     private void fetchAndSave(String query) {
         URI uri = UriComponentsBuilder.fromUriString(BASE_URL)
                 .queryParam("key", apiKey)
                 .queryParam("search", query)
-                .queryParam("page_size", 20)
+                .queryParam("page_size", PAGE_SIZE)
                 .build()
                 .encode()
                 .toUri();
@@ -62,26 +98,29 @@ public class RawgService {
         }
 
         for (JsonNode item : root.get("results")) {
-            Long rawgId = item.path("id").asLong();
-            String name = item.path("name").asText("");
-            if (name.isBlank()) {
+            long rawgId = item.path("id").asLong();
+            String name = item.path("name").asText("").strip();
+            if (rawgId <= 0 || name.isBlank()) {
                 continue;
             }
 
-            CatalogGame game = catalogGames.findByRawgId(rawgId)
-                    .or(() -> catalogGames.findByGameNameIgnoreCase(name))
-                    .orElseGet(() -> new CatalogGame(name));
-
-            game.setRawgId(rawgId);
-            game.setCoverUrl(item.path("background_image").asText(null));
+            RawgGame game = rawgGames.findByRawgId(rawgId).orElseGet(() -> new RawgGame(rawgId, name));
+            game.setName(name);
+            game.setCoverUrl(httpsOrNull(item.path("background_image").asText(null)));
             game.setGenres(joinNames(item.path("genres"), null));
             game.setPlatforms(joinNames(item.path("platforms"), "platform"));
-            catalogGames.save(game);
+            game.setFetchedAt(Instant.now());
+            rawgGames.save(game);
         }
     }
 
+    // Only show cover images from normal web addresses
+    private static String httpsOrNull(String url) {
+        return url != null && url.startsWith("https://") ? url : null;
+    }
+
     // Joins the "name" fields of a JSON array into "A, B, C".
-    private String joinNames(JsonNode array, String nestedField) {
+    private static String joinNames(JsonNode array, String nestedField) {
         List<String> names = new ArrayList<>();
         for (JsonNode node : array) {
             JsonNode target = nestedField == null ? node : node.path(nestedField);
@@ -90,6 +129,7 @@ public class RawgService {
                 names.add(name);
             }
         }
-        return String.join(", ", names);
+        String joined = String.join(", ", names);
+        return joined.length() > 500 ? joined.substring(0, 500) : joined;
     }
 }

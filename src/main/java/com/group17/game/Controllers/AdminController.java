@@ -15,6 +15,7 @@ import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.PlayerLikeRepository;
 import com.group17.game.Models.RequestStatus;
+import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
@@ -22,6 +23,7 @@ import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.AccessService;
+import com.group17.game.Utilities.MatchService;
 
 
 @Controller 
@@ -33,15 +35,20 @@ public class AdminController {
     private final LoginConnectionRepository loginConnectionRepository;
     private final PlayerLikeRepository playerLikeRepository;
     private final GameEntryRepository gameEntryRepository;
+    private final SosPostRepository sosPostRepository;
+    private final MatchService matchService;
 
-    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, 
-        LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository) {
+    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
+        LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
+        MatchService matchService, SosPostRepository sosPostRepository) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
         this.loginConnectionRepository = loginConnectionRepository;
         this.playerLikeRepository = playerLikeRepository;
         this.gameEntryRepository = gameEntryRepository;
+        this.sosPostRepository = sosPostRepository;
+        this.matchService = matchService;
     }
 
     // suspends user
@@ -120,7 +127,10 @@ public class AdminController {
         requestRepository.deleteByTargetUserId(id);
         playerLikeRepository.deleteBySenderId(id);
         playerLikeRepository.deleteByTargetId(id);
+        // their matches and chat messages (Epic D)
+        matchService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
+        sosPostRepository.deleteByAuthorId(id);
 
         userRepository.delete(target);
         return "redirect:/dashboard/admin";
