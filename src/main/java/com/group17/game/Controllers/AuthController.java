@@ -1,15 +1,15 @@
 package com.group17.game.Controllers;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.time.Instant;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -17,6 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,17 +25,25 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriUtils;
+import org.springframework.ui.Model;
 
 import com.group17.game.DTOs.DiscordTokenResponse;
 import com.group17.game.DTOs.DiscordUserResponse;
 import com.group17.game.Models.ChangePasswordFlow;
 import com.group17.game.Models.ChangePasswordFlowRepository;
+import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.LoginConnection;
 import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.LoginMethod;
+import com.group17.game.Models.SecurityAnswer;
+import com.group17.game.Models.SecurityAnswerRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Utilities.HashUtil;
+import com.group17.game.Utilities.PasswordPolicy;
+import com.group17.game.Utilities.SecurityQuestions;
 import com.group17.game.Models.UserStatus;
 
 import jakarta.annotation.Nullable;
@@ -42,12 +51,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 
+
 @Controller
 @RequestMapping("/auth") // just prefixes /auth to other routes in here
 public class AuthController {
     private final UserRepository userRepository;
     private final LoginConnectionRepository loginConnectionRepository;
     private final ChangePasswordFlowRepository changePasswordFlowRepository;
+    private final SecurityAnswerRepository securityAnswerRepository;
+    private final TransactionTemplate transactionTemplate;
     private SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
 
     // https://stackoverflow.com/questions/30528255/how-to-access-a-value-defined-in-the-application-properties-file-in-spring-boot
@@ -63,19 +75,15 @@ public class AuthController {
     public AuthController(
         UserRepository userRepo, 
         LoginConnectionRepository connectionRepository, 
-        ChangePasswordFlowRepository changePasswordFlowRepository
+        ChangePasswordFlowRepository changePasswordFlowRepository,
+        SecurityAnswerRepository securityAnswerRepository,
+        TransactionTemplate transactionTemplate
     ) {
         this.userRepository = userRepo;
         this.loginConnectionRepository = connectionRepository;
         this.changePasswordFlowRepository = changePasswordFlowRepository;
-    }
-
-    // https://www.javaguides.net/2024/04/spring-security-authentication-manager.html
-    @Bean
-    public AuthenticationManager authenticationManager(
-        AuthenticationConfiguration authenticationConfiguration
-    ) throws Exception {
-        return authenticationConfiguration.getAuthenticationManager();
+        this.securityAnswerRepository = securityAnswerRepository;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Bean
@@ -132,7 +140,9 @@ public class AuthController {
     }
 
     @GetMapping("/register")
-    public String registerPage() {
+    public String registerPage(Model model) {
+        model.addAttribute("securityQuestions", SecurityQuestions.QUESTIONS);
+        model.addAttribute("requiredCount", SecurityQuestions.REQUIRED_COUNT);
         return "register";
     }
 
@@ -147,10 +157,6 @@ public class AuthController {
         @RequestParam String confirmPassword,
         @RequestParam String secretKey) {
 
-        if (!newPassword.equals(confirmPassword)) {
-            return "redirect:/auth/set-password?error=Passwords must be the same";
-        }
-
         ChangePasswordFlow flow = changePasswordFlowRepository.findBySecretKey(secretKey);
         if (flow == null || !flow.isActive()) {
             return "redirect:/";
@@ -161,8 +167,16 @@ public class AuthController {
             return "redirect:/";
         }
 
+        // uri utils helps build the urls
+        // optional: essentially a box that either holds 1 value or holds nothing (stronger than just = null;)
+        Optional<String> passwordProblem = PasswordPolicy.validate(newPassword, confirmPassword);
+        if (passwordProblem.isPresent()) {
+            return "redirect:/auth/set-password?key=" + UriUtils.encodeQueryParam(secretKey, StandardCharsets.UTF_8) 
+                    + "&error=" + UriUtils.encodeQueryParam(passwordProblem.get(), StandardCharsets.UTF_8);
+        }
+
         // find the user from the request, not the session
-        User user = userRepository.findById(flow.getUserID()).get();
+        User user = userRepository.findById(flow.getUserID()).orElse(null);
         if (user == null) {
             return "redirect:/";
         }
@@ -176,11 +190,52 @@ public class AuthController {
         return "redirect:/dashboard";
     }
 
+    @GetMapping("/change-password")
+    public String changePasswordPage(@Nullable @CurrentUser User user) {
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+        return "changePassword";
+    }
+
+    @PostMapping("/change-password")
+    public String changePassword(@Nullable @CurrentUser User currentUser, @RequestParam String currentPassword, @RequestParam String newPassword, @RequestParam String confirmPassword) {
+        if (currentUser == null) {
+            return "redirect:/auth/login";
+        }
+
+        User user = userRepository.findById(currentUser.getId()).orElse(null);
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+
+        if (!HashUtil.sha256Hash(currentPassword).equals(user.getPasswordHash())) {
+            return "redirect:/auth/change-password?error=" + UriUtils.encodeQueryParam("Current password is incorrect.", StandardCharsets.UTF_8);
+        }
+
+        Optional<String> passwordProblem = PasswordPolicy.validate(newPassword, confirmPassword);
+        if (passwordProblem.isPresent()) {
+            return "redirect:/auth/change-password?error=" + UriUtils.encodeQueryParam(passwordProblem.get(), StandardCharsets.UTF_8);
+        }
+
+        if (HashUtil.sha256Hash(newPassword).equals(user.getPasswordHash())) {
+            return "redirect:/auth/change-password?error=" + UriUtils.encodeQueryParam("New password must be different from old one.", StandardCharsets.UTF_8);
+        }
+
+        user.setPasswordHash(HashUtil.sha256Hash(newPassword));
+        userRepository.save(user);
+        
+        return "redirect:/profile/" + user.getId() + "?passwordChanged";
+    }
+    
+    
+
     @PostMapping("/register-email")
     public String registerNewAccountViaEmail(
             @RequestParam String username,
             @RequestParam String email,
             @RequestParam String password,
+            @RequestParam String confirmPassword,
             HttpServletRequest request,
             HttpServletResponse response) {
         try {
@@ -188,15 +243,33 @@ public class AuthController {
                 return "redirect:/auth/register?error=Email already registered";
             }
 
-            if (password.length() < User.MINIMUM_PASSWORD_LENGTH) {
-                return "redirect:/auth/register?error=Password too short";
+            Optional<String> passwordProblem = PasswordPolicy.validate(password, confirmPassword);
+            if (passwordProblem.isPresent()) {
+                return "redirect:/auth/register?error=" + UriUtils.encodeQueryParam(passwordProblem.get(), StandardCharsets.UTF_8);
+            }
+
+            List<String> questions = SecurityQuestions.formValues(request, "questions");
+            List<String> answers = SecurityQuestions.formValues(request, "answers");
+            Optional<String> questionProblem = SecurityQuestions.validate(questions, answers);
+            if (questionProblem.isPresent()) {
+                return "redirect:/auth/register?error=" + UriUtils.encodeQueryParam(questionProblem.get(), StandardCharsets.UTF_8);
             }
 
             // converts plain text into something more secure
             String passwordHash = HashUtil.sha256Hash(password);
-            User newUser = new User(username, email, passwordHash);
 
-            userRepository.save(newUser);
+            // saves user into one transaction
+            // if anything fails, everything is rolled back
+            User newUser = transactionTemplate.execute(status -> {
+                User savedUser = userRepository.save(new User(username, email, passwordHash));
+
+                for (int i = 0; i < questions.size(); i++) {
+                    String answerHash = SecurityQuestions.hashAnswer(savedUser.getId(), answers.get(i));
+                    securityAnswerRepository.save(new SecurityAnswer(savedUser.getId(), questions.get(i), answerHash));
+                }
+
+                return savedUser;
+            });
 
             // Generate token based off password
             buildPersistence(newUser, request, response);
@@ -209,6 +282,15 @@ public class AuthController {
         }
     }
 
+    static final String DISCORD_CANCELLED = "Discord login was cancelled. Try again or choose another way to log in.";
+    static final String DISCORD_FAILED = "Discord login failed. Please try again or choose another way to log in.";
+    static final String DISCORD_NO_EMAIL = "Your Discord account needs a verified email. Add one in Discord or choose another way to log in.";
+
+    // Sends the player back to the login page with a message instead of an error page (US 32).
+    private static String loginError(String message) {
+        return "redirect:/auth/login?error=" + UriUtils.encodeQueryParam(message, StandardCharsets.UTF_8);
+    }
+
     @GetMapping("/discord")
     public String redirectToDiscord() {
         return "redirect:" + DISCORD_OAUTH_URI;
@@ -218,7 +300,7 @@ public class AuthController {
     public String loginWithDiscord(@Nullable @RequestParam("code") String code, HttpServletRequest request,
             HttpServletResponse response, @Nullable @RequestParam("error") String error) {  
         if (error != null || code == null) {
-            return "redirect:/auth/login?error=Cancelled login";
+            return loginError(DISCORD_CANCELLED);
         }
 
         RestClient restClient = RestClient.create();
@@ -230,26 +312,33 @@ public class AuthController {
         form.add("client_secret", DISCORD_CLIENT_SECRET);
         form.add("redirect_uri", DISCORD_REDIRECT_URI);
 
-        DiscordTokenResponse tokenResponse = restClient.post()
-                .uri("https://discord.com/api/v10/oauth2/token")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form)
-                .retrieve()
-                .body(DiscordTokenResponse.class);
+        DiscordUserResponse discordUser;
+        try {
+            DiscordTokenResponse tokenResponse = restClient.post()
+                    .uri("https://discord.com/api/v10/oauth2/token")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(form)
+                    .retrieve()
+                    .body(DiscordTokenResponse.class);
 
-        if (tokenResponse == null || tokenResponse.getAccessToken() == null) {
-            return "redirect:/auth/login?error=Discord token failed";
+            if (tokenResponse == null || tokenResponse.getAccessToken() == null) {
+                return loginError(DISCORD_FAILED);
+            }
+
+            // 2. Use that token to get the User's info
+            discordUser = restClient.get()
+                    .uri("https://discord.com/api/users/@me")
+                    .header("Authorization", "Bearer " + tokenResponse.getAccessToken())
+                    .retrieve()
+                    .body(DiscordUserResponse.class);
+        } catch (RestClientException ex) {
+            // Expired or reused code, or Discord is unreachable: show a message, not an error page.
+            System.out.println("Discord login failed: " + ex.getMessage());
+            return loginError(DISCORD_FAILED);
         }
 
-        // 2. Use that token to get the User's info
-        DiscordUserResponse discordUser = restClient.get()
-                .uri("https://discord.com/api/users/@me")
-                .header("Authorization", "Bearer " + tokenResponse.getAccessToken())
-                .retrieve()
-                .body(DiscordUserResponse.class);
-
-        if (discordUser.getEmail() == null || discordUser.getEmail().length() <= 0) {
-            return "redirect:/auth/login?error=Discord email missing";
+        if (discordUser == null || discordUser.getEmail() == null || discordUser.getEmail().isBlank()) {
+            return loginError(DISCORD_NO_EMAIL);
         }
 
         User user = userRepository.findByEmail(discordUser.getEmail());

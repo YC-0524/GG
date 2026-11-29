@@ -10,8 +10,7 @@
 
 <body>
     <div class="app-container">
-        <nav th:replace="~{sideNavigation :: sideNavigation}"></nav>
-
+        <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='moderator')}"></nav>
         <div class="content-container">
             <h2>Moderation Tools</h2>
 
@@ -44,6 +43,11 @@
                             <form th:action="@{/dashboard/moderator/users/{id}/clean(id=${user.id})}"
                                 method="post">
                                 <button type="submit">Clean user</button>
+                            </form>
+
+                            <form th:action="@{/dashboard/moderator/users/{id}/reset-avatar(id=${user.id})}"
+                                method="post">
+                                <button type="submit">Reset avatar</button>
                             </form>
 
                             <form th:action="@{/dashboard/moderator/users/{id}/request-suspension(id=${user.id})}"
