@@ -127,6 +127,13 @@
                     <div th:replace="~{blockButton :: blockButton(${profile})}"></div>
                 </div>
                 <a th:if="${isOwner}" th:href="@{/auth/change-password}" class="button-link">Change password</a>
+
+                <div th:if="${isOwner}" class="unblock-users">
+                    <div th:each="b : ${blockedUsers}" class="unblock-user">
+                        <span th:text="${b.username}"></span>
+                        <div th:replace="~{unblockButton :: unblockButton(${b})}"></div>
+                    </div>
+                </div>
             </section>
             <section class="profile-section">
                 <div class="profile-games-header">

@@ -17,5 +17,7 @@ public interface UserReportRepository extends JpaRepository<UserReport, Long> {
             "WHERE r.resolvedAt IS NULL ORDER BY r.createdAt DESC")
     List<UserReport> findUnresolvedWithUsers();
 
+    void deleteByReportedUser_Id(Long reportedUserId);
+
     Optional<UserReport> findByUser_IdAndReportedUser_Id(Long userId, Long reportedUserId);
 }

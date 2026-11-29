@@ -19,14 +19,14 @@ import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
+import com.group17.game.Models.UserReportRepository;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.AccessService;
 import com.group17.game.Utilities.MatchService;
 
-
-@Controller 
+@Controller
 @RequestMapping("/dashboard/admin")
 public class AdminController {
     private final UserRepository userRepository;
@@ -37,10 +37,13 @@ public class AdminController {
     private final GameEntryRepository gameEntryRepository;
     private final SosPostRepository sosPostRepository;
     private final MatchService matchService;
+    private final UserReportRepository reportRepository;
 
-    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
-        LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        MatchService matchService, SosPostRepository sosPostRepository) {
+    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository,
+            AccessService access,
+            LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository,
+            GameEntryRepository gameEntryRepository,
+            MatchService matchService, SosPostRepository sosPostRepository, UserReportRepository reportRepository) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
@@ -49,6 +52,7 @@ public class AdminController {
         this.gameEntryRepository = gameEntryRepository;
         this.sosPostRepository = sosPostRepository;
         this.matchService = matchService;
+        this.reportRepository = reportRepository;
     }
 
     // suspends user
@@ -61,7 +65,7 @@ public class AdminController {
         target.setStatus(UserStatus.SUSPENDED);
         userRepository.save(target);
         closePendingRequestsFor(target.getId());
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -73,7 +77,7 @@ public class AdminController {
         target.setStatus(UserStatus.ACTIVE);
         target.setTimeoutUntil(null);
         userRepository.save(target);
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -92,7 +96,7 @@ public class AdminController {
         userRepository.save(target);
         requestRepository.save(request);
         closePendingRequestsFor(target.getId());
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -107,7 +111,7 @@ public class AdminController {
 
         request.setStatus(RequestStatus.DENIED);
         requestRepository.save(request);
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -123,6 +127,7 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
+        reportRepository.deleteByReportedUser_Id(id);
         loginConnectionRepository.deleteByUserID(id);
         requestRepository.deleteByTargetUserId(id);
         playerLikeRepository.deleteBySenderId(id);
@@ -136,11 +141,10 @@ public class AdminController {
         return "redirect:/dashboard/admin";
     }
 
-
     // helper functions
 
     // finds the user
-    private User findUser (Long id) {
+    private User findUser(Long id) {
         return userRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
@@ -157,5 +161,5 @@ public class AdminController {
         }
         requestRepository.saveAll(pending);
     }
-    
+
 }

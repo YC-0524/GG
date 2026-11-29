@@ -1,5 +1,6 @@
 package com.group17.game.Controllers;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.group17.game.DTOs.MatchViews.MatchSummary;
 import com.group17.game.Models.ActivityStatus;
 import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.GameEntryRepository;
@@ -47,6 +49,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.group17.game.Models.ProfilePicture;
 import com.group17.game.Models.ProfilePictureRepository;
 import com.group17.game.Utilities.AvatarImages;
+import com.group17.game.Utilities.MatchService;
 import com.group17.game.Utilities.AvatarImages.InvalidAvatarException;
 
 @Controller
@@ -61,13 +64,15 @@ public class ProfileController {
     private final GameEntryRepository gameEntryRepository;
     private final ProfileTagRepository profileTagRepository;
     private final ProfilePictureRepository profilePictureRepository;
+    private final MatchService matchService;
 
-    public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
+    public ProfileController(UserRepository userRepo, MatchService matchService, GameEntryRepository gameEntryRepo,
             ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
+        this.matchService = matchService;
     }
 
     @GetMapping("/me")
@@ -222,10 +227,33 @@ public class ProfileController {
             return "redirect:/dashboard?error=Can't block yourself";
         }
 
+        // remove matches/cha
+        List<MatchSummary> matches = matchService.activeMatches(user.getId()).stream().filter(
+                match -> match.otherId() == blockedUser.getId()).toList();
+        for (MatchSummary summary : matches) {
+            matchService.unmatch(summary.matchId(), blockedUser.getId());
+        }
+
         user.blockUser(blockedUser.getId());
         userRepository.save(user);
 
         return "redirect:/dashboard?message=Blocked " + blockedUser.getUsername();
+    }
+
+    @PostMapping("/{userID}/unblock")
+    public String unblockUser(
+            @CurrentUser User user,
+            @PathVariable("userID") Long blockedID) {
+        Optional<User> blockedOption = userRepository.findById(blockedID);
+        if (blockedOption.isEmpty()) {
+            return "redirect:/dashboard?error=Must block an actual user";
+        }
+
+        User blockedUser = blockedOption.get();
+        user.unblockUser(blockedID);
+        userRepository.save(user);
+
+        return "redirect:/profile/" + user.getId() + "?message=Unblocked " + blockedUser.getUsername();
     }
 
     @GetMapping("/search")
@@ -233,8 +261,7 @@ public class ProfileController {
             Model model,
             @CurrentUser User viewer,
             @RequestParam(name = "error", required = false) String error,
-            @RequestParam(name = "usernameFilter", required = false) String usernameFilter
-    ) {
+            @RequestParam(name = "usernameFilter", required = false) String usernameFilter) {
         if (usernameFilter != null) {
             List<User> users = userRepository.findByUsernameContaining(usernameFilter).stream()
                     .filter(u -> !viewer.hasBlockedUser(u.getId()) && !u.hasBlockedUser(viewer.getId()))
@@ -242,7 +269,7 @@ public class ProfileController {
             for (User u : users) {
                 u.setPasswordHash("");
                 u.setEmail("");
-        }
+            }
 
             model.addAttribute("results", users);
             if (users.size() <= 0) {
@@ -282,6 +309,11 @@ public class ProfileController {
         model.addAttribute("canChangeUsername", isOwner && user.canChangeUsername(Instant.now()));
         model.addAttribute("nextAvatarChange", isOwner ? formatNextAvatarChange(user) : null);
         model.addAttribute("canChangeAvatar", isOwner && user.canChangeAvatar(Instant.now()));
+        
+        List<User> blocked = userRepository.findAllById(user.getBlockedUsers());
+        model.addAttribute("blockedUsers", isOwner ? blocked : Collections.emptyList());
+
+
         return "profile";
     }
 

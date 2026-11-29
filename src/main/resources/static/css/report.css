@@ -7,7 +7,7 @@
     gap: 1rem;
 }
 
-.report-popup, .block-popup {
+.report-popup, .block-popup, .unblock-popup {
     position: fixed;
     top: 0;
     left: 0;

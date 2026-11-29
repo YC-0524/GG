@@ -15,3 +15,12 @@ function displayBlock(button) {
 function hideBlock(button) {
     button.closest(".block-popup").style.display = "none";
 }
+
+function displayUnblock(button) {
+    button.closest(".unblock-wrapper")
+        .querySelector(".unblock-popup").style.display = "grid";
+}
+
+function hideUnblock(button) {
+    button.closest(".unblock-popup").style.display = "none";
+}

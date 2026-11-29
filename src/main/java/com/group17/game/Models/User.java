@@ -236,6 +236,14 @@ public class User {
         this.blockedUsers.add(userID);
     }
 
+    public void unblockUser(Long userID) {
+        if (!blockedUsers.contains(userID)) {
+            return;
+        }
+        
+        this.blockedUsers.remove(userID);
+    }
+
     public void setManualStatusOverride(boolean manualStatusOverride) {
         this.manualStatusOverride = manualStatusOverride;
     }
