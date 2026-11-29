@@ -31,6 +31,5 @@ public interface GroupMessageRepository extends JpaRepository<GroupMessage, Long
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from GroupMessage msg where msg.sender.id = :userId")
-    void deleteAllBySender(@Param("userId")")
     void deleteAllBySender(@Param("userId") Long userId);
 }
