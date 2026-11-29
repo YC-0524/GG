@@ -13,8 +13,6 @@ public interface GroupChatRepository extends JpaRepository<GroupChat, Long> {
     @Query("select g from GroupChat g join fetch g.creator where g.id = :id")
     Optional<GroupChat> findWithCreator(@Param("id") Long id);
 
-    // Serialize membership changes so capacity checks, creator transfers, and cleanup
-    // all operate on the latest state of the group.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from GroupChat g where g.id = :id")
     Optional<GroupChat> findByIdForUpdate(@Param("id") Long id);
