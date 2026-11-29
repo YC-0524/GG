@@ -75,6 +75,7 @@
                             <span class="sos-status" th:classappend="${post.status.name() == 'SOLVED'} ? 'is-solved'" th:text="${post.status.label}">Open</span>
                             <span class="sos-game" th:text="${post.gameName}">Minecraft</span>
                             <span class="sos-type" th:text="${post.type.label}">Single-player tips</span>
+                            <span class="sos-mine" th:if="${myGames.contains(#strings.toLowerCase(post.gameName))}">On your list</span>
                         </div>
                         <h3 class="sos-title">
                             <a th:href="@{/sos/{id}(id=${post.id})}" th:text="${post.title}">Can't beat the Ender Dragon</a>
@@ -82,7 +83,9 @@
                         <p class="sos-preview" th:unless="${#strings.isEmpty(post.details)}"
                            th:text="${post.details}"></p>
                         <ul class="sos-tags" th:unless="${#lists.isEmpty(post.hashtags)}" aria-label="Hashtags">
-                            <li th:each="tag : ${post.hashtags}" th:text="'#' + ${tag}">#boss-fight</li>
+                            <li th:each="tag : ${post.hashtags}">
+                                <a th:href="@{/sos(tag=${tag})}" th:text="'#' + ${tag}">#boss-fight</a>
+                            </li>
                         </ul>
                         <p class="sos-byline">
                             Posted by

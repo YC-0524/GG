@@ -135,16 +135,16 @@ public class AdminController {
         // their matches and chat messages (Epic D)
         matchService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
-        sosPostRepository.deleteByAuthorId(id);
 
         // US 53: a post whose helpful answer is being deleted goes back to Open
         for (SosReply reply : sosReplyRepository.findByAuthorIdAndHelpfulTrue(id)) {
             reply.getPost().setStatus(SosStatus.OPEN);
         }
-        // their replies, and other players' replies on their posts, must go before the posts
+        // their replies, and other players' replies on their posts, must go before the posts 
         sosReplyRepository.deleteByAuthorId(id);
         sosReplyRepository.deleteByPostAuthorId(id);
-
+        sosPostRepository.deleteByAuthorId(id);
+        
         userRepository.delete(target);
         return "redirect:/dashboard/admin";
     }
