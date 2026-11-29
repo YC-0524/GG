@@ -16,6 +16,9 @@ import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.PlayerLikeRepository;
 import com.group17.game.Models.RequestStatus;
 import com.group17.game.Models.SosPostRepository;
+import com.group17.game.Models.SosReply;
+import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
@@ -27,7 +30,7 @@ import com.group17.game.Utilities.GroupChatService;
 import com.group17.game.Utilities.MatchService;
 
 
-@Controller 
+@Controller
 @RequestMapping("/dashboard/admin")
 public class AdminController {
     private final UserRepository userRepository;
@@ -38,11 +41,13 @@ public class AdminController {
     private final GameEntryRepository gameEntryRepository;
     private final SosPostRepository sosPostRepository;
     private final MatchService matchService;
+    private final SosReplyRepository sosReplyRepository;
     private final GroupChatService groupChatService;
 
     public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        MatchService matchService, SosPostRepository sosPostRepository, GroupChatService groupChatService) {
+        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository,
+        GroupChatService groupChatService) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
@@ -51,6 +56,7 @@ public class AdminController {
         this.gameEntryRepository = gameEntryRepository;
         this.sosPostRepository = sosPostRepository;
         this.matchService = matchService;
+        this.sosReplyRepository = sosReplyRepository;
         this.groupChatService = groupChatService;
     }
 
@@ -64,7 +70,7 @@ public class AdminController {
         target.setStatus(UserStatus.SUSPENDED);
         userRepository.save(target);
         closePendingRequestsFor(target.getId());
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -76,7 +82,7 @@ public class AdminController {
         target.setStatus(UserStatus.ACTIVE);
         target.setTimeoutUntil(null);
         userRepository.save(target);
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -95,7 +101,7 @@ public class AdminController {
         userRepository.save(target);
         requestRepository.save(request);
         closePendingRequestsFor(target.getId());
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -110,7 +116,7 @@ public class AdminController {
 
         request.setStatus(RequestStatus.DENIED);
         requestRepository.save(request);
-        
+
         return "redirect:/dashboard/admin";
     }
 
@@ -135,6 +141,14 @@ public class AdminController {
         // their group chats (US 49)
         groupChatService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
+
+        // US 53: a post whose helpful answer is being deleted goes back to Open
+        for (SosReply reply : sosReplyRepository.findByAuthorIdAndHelpfulTrue(id)) {
+            reply.getPost().setStatus(SosStatus.OPEN);
+        }
+        // their replies, and other players' replies on their posts, must go before the posts
+        sosReplyRepository.deleteByAuthorId(id);
+        sosReplyRepository.deleteByPostAuthorId(id);
         sosPostRepository.deleteByAuthorId(id);
 
         userRepository.delete(target);
@@ -145,7 +159,7 @@ public class AdminController {
     // helper functions
 
     // finds the user
-    private User findUser (Long id) {
+    private User findUser(Long id) {
         return userRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
@@ -162,5 +176,5 @@ public class AdminController {
         }
         requestRepository.saveAll(pending);
     }
-    
+
 }
