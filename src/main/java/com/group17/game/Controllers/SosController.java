@@ -1,9 +1,16 @@
 package com.group17.game.Controllers;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Optional;
 
 import com.group17.game.Models.CurrentUser;
+import com.group17.game.Models.GameEntry;
+import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.SosPost;
 import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SosType;
@@ -23,19 +30,49 @@ public class SosController {
 
     private final SosPostRepository sosPostRepository;
     private final AvailableGameCatalog availableGameCatalog;
+    private final GameEntryRepository gameEntryRepository;
 
     public SosController(
             SosPostRepository sosPostRepository,
-            AvailableGameCatalog availableGameCatalog) {
+            AvailableGameCatalog availableGameCatalog,
+            GameEntryRepository gameEntryRepository) {
         this.sosPostRepository = sosPostRepository;
         this.availableGameCatalog = availableGameCatalog;
+        this.gameEntryRepository = gameEntryRepository;
     }
 
-    // Shows every SOS, newest first.
+    // Shows every SOS, newest first, with optional filters
     @GetMapping("")
-    public String showHub(Model model, @CurrentUser User user) {
+    public String showHub(Model model, @CurrentUser User user,
+                          @RequestParam(required = false) String game,
+                          @RequestParam(required = false) String type,
+                          @RequestParam(required = false) String tag) {
+
+        String gameFilter = availableGameCatalog.findGame(game).orElse(null);
+        SosType typeFilter = SosPolicy.parseType(type).orElse(null);
+        // "#Boss-Fight" -> "boss-fight"
+        String tagFilter = SosPolicy.parseHashtags(tag).stream().findFirst().orElse(null);
+
+        Set<String> myGames = myGameNames(user);
+
+        List<SosPost> posts = new ArrayList<>(sosPostRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .filter(post -> gameFilter == null || post.getGameName().equalsIgnoreCase(gameFilter))
+                .filter(post -> typeFilter == null || post.getType() == typeFilter)
+                .filter(post -> tagFilter == null || post.getHashtags().contains(tagFilter))
+                .toList());
+        // Games on the player's list first
+        posts.sort(Comparator.comparing((SosPost post) -> !myGames.contains(lower(post.getGameName()))));
+
         model.addAttribute("user", user);
-        model.addAttribute("posts", sosPostRepository.findAllByOrderByCreatedAtDescIdDesc());
+        model.addAttribute("posts", posts);
+        model.addAttribute("myGames", myGames);
+        model.addAttribute("games", List.copyOf(availableGameCatalog.all().keySet()));
+        model.addAttribute("types", SosType.values());
+        model.addAttribute("suggestedHashtags", SosPolicy.SUGGESTED_HASHTAGS);
+        model.addAttribute("selectedGame", gameFilter);
+        model.addAttribute("selectedType", typeFilter);
+        model.addAttribute("selectedTag", tagFilter);
+        model.addAttribute("filtering", gameFilter != null || typeFilter != null || tagFilter != null);
         return "sosHub";
     }
 
@@ -116,5 +153,18 @@ public class SosController {
         model.addAttribute("user", user);
         model.addAttribute("post", post);
         return "sosPost";
+    }
+
+    // helper functions
+    private Set<String> myGameNames(User user) {
+        if (user == null) return Set.of();
+        return gameEntryRepository.findByUserIdOrderByGameNameAsc(user.getId()).stream()
+                .map(GameEntry::getGameName)
+                .map(SosController::lower)
+                .collect(Collectors.toSet());
+    }
+
+    private static String lower(String text) {
+        return text.toLowerCase(Locale.ROOT);
     }
 }

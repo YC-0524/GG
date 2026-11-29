@@ -25,8 +25,47 @@
             <p class="success-message" th:if="${success}" th:text="${success}" role="status"></p>
             <p class="error-message" th:if="${error}" th:text="${error}" role="alert"></p>
 
-            <p class="sos-empty" th:if="${#lists.isEmpty(posts)}">
+            <form class="sos-form sos-filters" th:action="@{/sos}" method="get" role="search" aria-label="Filter SOS posts">
+                <div class="field">
+                    <label for="filter-game">Game</label>
+                    <select id="filter-game" name="game">
+                        <option value="">All games</option>
+                        <option th:each="game : ${games}"
+                                th:value="${game}"
+                                th:text="${game}"
+                                th:selected="${game == selectedGame}">Minecraft</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="filter-type">Type</label>
+                    <select id="filter-type" name="type">
+                        <option value="">All types</option>
+                        <option th:each="option : ${types}"
+                                th:value="${option.name()}"
+                                th:text="${option.label}"
+                                th:selected="${option == selectedType}">Single-player tips</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="filter-tag">Hashtag</label>
+                    <input type="text" id="filter-tag" name="tag" list="hashtag-suggestions"
+                           th:value="${selectedTag == null ? '' : '#' + selectedTag}"
+                           placeholder="#boss-fight" autocomplete="off">
+                    <datalist id="hashtag-suggestions">
+                        <option th:each="suggestion : ${suggestedHashtags}" th:value="'#' + ${suggestion}"></option>
+                    </datalist>
+                </div>
+                <div class="sos-actions">
+                    <button type="submit">Filter</button>
+                    <a th:if="${filtering}" th:href="@{/sos}">Clear filters</a>
+                </div>
+            </form>
+
+            <p class="sos-empty" th:if="${#lists.isEmpty(posts) and !filtering}">
                 No SOS posts yet. Be the first to ask for help.
+            </p>
+            <p class="sos-empty" th:if="${#lists.isEmpty(posts) and filtering}">
+                No SOS posts match these filters.
             </p>
 
             <ul class="sos-list" th:unless="${#lists.isEmpty(posts)}">

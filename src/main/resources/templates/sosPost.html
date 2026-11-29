@@ -28,7 +28,9 @@
                 <p class="sos-details" th:unless="${#strings.isEmpty(post.details)}"
                    th:text="${post.details}"></p>
                 <ul class="sos-tags" th:unless="${#lists.isEmpty(post.hashtags)}" aria-label="Hashtags">
-                    <li th:each="tag : ${post.hashtags}" th:text="'#' + ${tag}">#boss-fight</li>
+                    <li th:each="tag : ${post.hashtags}">
+                        <a th:href="@{/sos(tag=${tag})}" th:text="'#' + ${tag}">#boss-fight</a>
+                    </li>
                 </ul>
                 <p class="sos-byline">
                     Posted by

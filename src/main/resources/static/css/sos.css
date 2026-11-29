@@ -263,3 +263,32 @@
         overflow: visible;
     }
 }
+
+/* US 52 styles */
+.sos-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+}
+
+.sos-filters .sos-actions {
+    grid-column: 1 / -1;
+}
+
+.sos-meta > .sos-mine {
+    border-color: var(--accent-color);
+    background: rgb(183 154 255 / 15%);
+}
+
+.sos-tags a {
+    color: inherit;
+}
+
+.sos-tags a:hover {
+    text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+    .sos-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
