@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.group17.game.Models.RecoveryAttemptRepository;
 import com.group17.game.Models.SecurityAnswer;
 import com.group17.game.Models.SecurityAnswerRepository;
+import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Utilities.HashUtil;
 import com.group17.game.Utilities.SecurityQuestions;
@@ -251,17 +252,6 @@ public class SecurityQuestionTests {
     }
 
     @Test
-    void unknownEmailShowsError() throws Exception {
-        MvcResult result = mockMvc.perform(post("/auth/forgot-password")
-                .with(csrf())
-                .param("email", "nobody@example.com"))
-                .andExpect(status().is3xxRedirection())
-                .andReturn();
-
-        assertTrue(result.getResponse().getRedirectedUrl().startsWith("/auth/forgot-password?error="));
-    }
-
-    @Test
     void resetRejectsWeakPassword() throws Exception {
         registerWithQuestions();
         MockHttpSession session = startRecovery();
@@ -280,7 +270,117 @@ public class SecurityQuestionTests {
         assertEquals(previousHash, userRepository.findByEmail(EMAIL).getPasswordHash());
     }
 
-    // Attempt limit in AccountRecoveryController
+    // ---------- US 60: forgot password must not reveal who has an account ----------
+
+    private MockHttpSession startRecoveryFor(String email) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(post("/auth/forgot-password")
+                .with(csrf())
+                .session(session)
+                .param("email", email))
+                .andExpect(redirectedUrl("/auth/forgot-password/questions"));
+        return session;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> questionsShownTo(MockHttpSession session) throws Exception {
+        MvcResult page = mockMvc.perform(get("/auth/forgot-password/questions").session(session))
+                .andExpect(status().isOk())
+                .andExpect(view().name("login"))
+                .andExpect(model().attribute("mode", "forgot-questions"))
+                .andReturn();
+        return (List<String>) page.getModelAndView().getModel().get("recoveryQuestions");
+    }
+
+    @Test
+    void unknownEmailContinuesToQuestionsLikeRealEmail() throws Exception {
+        registerWithQuestions();
+
+        // a real email and an unknown one both move on to the questions page
+        startRecoveryFor(EMAIL);
+        MockHttpSession fake = startRecoveryFor("us60-nobody@example.com");
+
+        List<String> shown = questionsShownTo(fake);
+        assertEquals(SecurityQuestions.REQUIRED_COUNT, shown.size());
+        assertTrue(SecurityQuestions.QUESTIONS.containsAll(shown));
+    }
+
+    @Test
+    void unknownEmailGetsSameQuestionsEachTime() throws Exception {
+        String email = "us60-stable@example.com";
+
+        List<String> first = questionsShownTo(startRecoveryFor(email));
+        List<String> second = questionsShownTo(startRecoveryFor(email));
+        assertEquals(first, second);
+    }
+
+    @Test
+    void unknownEmailWrongAnswerMatchesRealWrongAnswer() throws Exception {
+        registerWithQuestions();
+
+        String real = answer(startRecoveryFor(EMAIL), "wrong", "wrong", "wrong")
+                .getResponse().getRedirectedUrl();
+        String fake = answer(startRecoveryFor("us60-wrong@example.com"), "wrong", "wrong", "wrong")
+                .getResponse().getRedirectedUrl();
+
+        assertEquals(real, fake);
+    }
+
+    @Test
+    void unknownEmailLocksLikeRealEmail() throws Exception {
+        registerWithQuestions();
+        MockHttpSession real = startRecoveryFor(EMAIL);
+        MockHttpSession fake = startRecoveryFor("us60-lock@example.com");
+
+        MvcResult realResult = null;
+        MvcResult fakeResult = null;
+        for (int i = 0; i < AccountRecoveryController.MAX_ATTEMPTS; i++) {
+            realResult = answer(real, "wrong", "wrong", "wrong");
+            fakeResult = answer(fake, "wrong", "wrong", "wrong");
+        }
+
+        assertEquals(realResult.getResponse().getRedirectedUrl(), fakeResult.getResponse().getRedirectedUrl());
+        assertTrue(fakeResult.getResponse().getRedirectedUrl().contains("Too%20many%20incorrect%20attempts"));
+    }
+
+    @Test
+    void unknownEmailStaysLockedInNewSession() throws Exception {
+        registerWithQuestions();
+        String fakeEmail = "us60-locked@example.com";
+        MockHttpSession first = startRecoveryFor(fakeEmail);
+        for (int i = 0; i < AccountRecoveryController.MAX_ATTEMPTS; i++) {
+            answer(first, "wrong", "wrong", "wrong");
+        }
+
+        // like a real locked account, a brand-new session is still blocked
+        MvcResult result = mockMvc.perform(post("/auth/forgot-password")
+                .with(csrf())
+                .session(new MockHttpSession())
+                .param("email", fakeEmail))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        String url = result.getResponse().getRedirectedUrl();
+        assertTrue(url.startsWith("/auth/forgot-password?error="), url);
+        assertTrue(url.contains("Too%20many%20incorrect%20attempts"), url);
+    }
+
+    @Test
+    void accountWithoutSecurityQuestionsLooksLikeUnknownEmail() throws Exception {
+        // e.g. an account created through Discord or Google sign-in
+        String email = "us60-noquestions@example.com";
+        userRepository.save(new User("NoQuestions", email, HashUtil.sha256Hash("irrelevant")));
+
+        MockHttpSession session = startRecoveryFor(email);
+        assertEquals(SecurityQuestions.REQUIRED_COUNT, questionsShownTo(session).size());
+
+        MvcResult result = answer(session, "anything", "anything", "anything");
+        assertTrue(result.getResponse().getRedirectedUrl().contains("4%20attempts%20left"),
+                result.getResponse().getRedirectedUrl());
+    }
+
+    // ---------- Attempt limit in AccountRecoveryController ----------
+
     @Test
     void locksAfterFiveWrongAnswers() throws Exception {
         registerWithQuestions();
