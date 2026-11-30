@@ -172,10 +172,12 @@ public class ReportTests {
     @Transactional
     void testBlocking() throws Exception {
         User user = Helpers.generateRandomValidTestUser();
+        user.updateAge(25, true);
         userRepository.save(user);
         assertTrue(userRepository.existsById(user.getId()));
 
         User toBlock = Helpers.generateRandomValidTestUser();
+        toBlock.updateAge(25, true);
         userRepository.save(toBlock);
         assertTrue(userRepository.existsById(toBlock.getId()));
 

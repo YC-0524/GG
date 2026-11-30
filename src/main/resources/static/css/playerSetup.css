@@ -1,0 +1,43 @@
+.setup {
+    width: min(100% - 2rem, 42rem);
+    margin: clamp(1rem, 5vh, 4rem) auto;
+    accent-color: #a17af5;
+}
+
+.setup .brand {
+    margin-bottom: 1.5rem;
+    color: var(--accent-color);
+}
+
+.setup form {
+    display: grid;
+    gap: 1rem;
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    background: var(--panel-background);
+    border: 1px solid #66508b;
+    border-radius: 1rem;
+}
+
+.setup h1, .setup p { margin: 0; }
+.setup p { color: var(--muted-text); }
+.setup fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.setup legend, .fields > label { font-weight: 650; }
+.setup legend { margin-bottom: .4rem; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.fields > label { display: grid; gap: .35rem; }
+.fields input, .fields select, .choices label {
+    padding: .65rem;
+    border: 1px solid #65557e;
+    border-radius: .6rem;
+    background: var(--page-background);
+    color: inherit;
+}
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+.choices label { cursor: pointer; }
+.choices label:has(:checked) { background: #443263; border-color: var(--accent-color); }
+.setup input:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.setup button { padding: .8rem; background: #6741b7; color: white; font-weight: 700; }
+.setup form > a { text-align: center; }
+@media (max-width: 30rem) {
+    .fields { grid-template-columns: 1fr; }
+}

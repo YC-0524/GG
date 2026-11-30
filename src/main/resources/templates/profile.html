@@ -146,6 +146,9 @@
                 <span th:text="'Helpful SOS answers: ' + ${helpfulAnswers}">Helpful SOS answers: 0</span>
                 <span th:replace="~{roleBadge :: roleBadge(${profile.role})}"></span>
                 <div th:replace="~{profileTags :: profileTags(${tags})}" th:hidden="{#lists.isEmpty(tags)}"></div>
+                <span th:if="${profile.age != null and profile.agePublic}" th:text="|Age: ${profile.age}|"></span>
+                <span th:if="${profile.region != null}" th:text="|Region: ${profile.region.label}|"></span>
+                <a th:if="${isOwner}" th:href="@{/player-setup(edit=true)}" class="button-link">Edit player profile</a>
                 <div th:hidden="${isOwner}" class="report-buttons">
                     <div th:replace="~{report :: report(${profile})}"></div>
                     <div th:replace="~{blockButton :: blockButton(${profile})}"></div>

@@ -38,6 +38,8 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -50,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class DashboardTests {
+    @Autowired jakarta.persistence.EntityManager entityManager;
     @Autowired MockMvc mockMvc;
     @Autowired UserRepository users;
     @Autowired GameEntryRepository games;
@@ -60,13 +63,49 @@ class DashboardTests {
 
     private User register(String name) {
         User user = new User(name, name + "@example.com", "a".repeat(64));
-        user.setAgeRange(AgeRange.AGE_18_24);
+        user.updateAge(21, false);
         return users.saveAndFlush(user);
     }
 
     private UsernamePasswordAuthenticationToken login(User user) {
         return UsernamePasswordAuthenticationToken.authenticated(user.getId(), null,
                 List.of(new SimpleGrantedAuthority("ROLE_USER")));
+    }
+
+    @Test
+    void preferencesAreSavedPerAccountAndCanBeCleared() throws Exception {
+        User viewer = register("SavedViewer");
+        User other = register("OtherViewer");
+        mockMvc.perform(post("/dashboard/preferences").with(authentication(login(viewer))).with(csrf())
+                        .param("genre", "FPS", "RPG").param("region", "ASIA").param("mic", "Mic")
+                        .param("playTime", "Late night").param("minAge", "20").param("maxAge", "30"))
+                .andExpect(redirectedUrl("/dashboard"));
+        entityManager.clear();
+        var saved = mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        assertTrue(saved.contains("genre=FPS"));
+        assertTrue(saved.contains("region=ASIA"));
+        mockMvc.perform(post("/dashboard/preferences").with(authentication(login(viewer))).with(csrf())
+                        .param("minAge", "30").param("maxAge", "20"))
+                .andExpect(model().attribute("invalidAgeBounds", true));
+        mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
+                .andExpect(redirectedUrl(saved));
+        mockMvc.perform(post("/dashboard/preferences/clear").with(authentication(login(viewer))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(java.net.URI.create(saved)).with(authentication(login(viewer))))
+                .andExpect(model().attribute("selectedMics", List.of("Mic")))
+                .andExpect(model().attribute("selectedPlayTimes", List.of("Late night")))
+                .andExpect(model().attribute("minAge", 20))
+                .andExpect(content().string(containsString("No players match your preferences")));
+        mockMvc.perform(get("/dashboard").with(authentication(login(other))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedGenres", List.of()));
+        mockMvc.perform(post("/dashboard/preferences/clear").with(authentication(login(viewer))).with(csrf()))
+                .andExpect(redirectedUrl("/dashboard"));
+        entityManager.clear();
+        mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("selectedGenres", List.of()));
     }
 
     @Test
@@ -105,7 +144,7 @@ class DashboardTests {
         User viewer = register("LonePlayer");
         String html = mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertTrue(html.contains("No more players to recommend right now."));
+        assertTrue(html.contains("No players match your preferences"));
         assertTrue(html.contains("id=\"pass-button\" disabled"));
     }
 
@@ -189,20 +228,22 @@ class DashboardTests {
     @Test
     void teenViewersOnlySeeTeensEvenWhenAnAdultAgeIsRequested() throws Exception {
         User viewer = register("TeenViewer");
-        viewer.setAgeRange(AgeRange.TEEN);
+        viewer.updateAge(16, true);
         User teen = register("TeenPlayer");
-        teen.setAgeRange(AgeRange.TEEN);
+        teen.updateAge(17, true);
+        User hidden = register("HiddenMinor");
+        hidden.updateAge(16, false);
         register("Adult");
         register("UnknownAge").setAgeRange(null);
         users.flush();
 
         mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())))));
+                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())), hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("ageRange", "AGE_18_24")
                         .with(authentication(login(viewer))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())))));
+                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())), hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("minAge", "18").with(authentication(login(viewer))))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("players", List.of()));
@@ -233,16 +274,21 @@ class DashboardTests {
         User maximum = register("Maximum");
         maximum.updateAge(28, true);
         register("TooOld").updateAge(29, true);
-        register("Private").updateAge(24, false);
+        User hidden = register("Private");
+        hidden.updateAge(24, false);
         register("LegacyAccount");
         register("Teen").updateAge(17, true);
         users.flush();
 
+        mockMvc.perform(get("/dashboard").param("minAge", "24").param("maxAge", "24")
+                        .with(authentication(login(viewer))))
+                .andExpect(model().attribute("players", List.of()));
+        mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
+                .andExpect(model().attribute("players", org.hamcrest.Matchers.hasItem(hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("minAge", "23").param("maxAge", "28")
                         .with(authentication(login(viewer))))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("23–28")))
-                .andExpect(content().string(containsString("Age filters only include players who show their age.")))
                 .andExpect(model().attribute("players", containsInAnyOrder(
                         hasProperty("id", is(minimum.getId())), hasProperty("id", is(maximum.getId())))));
         mockMvc.perform(get("/dashboard").param("minAge", "23").with(authentication(login(viewer))))
@@ -256,16 +302,13 @@ class DashboardTests {
     }
 
     @Test
-    void viewerWithoutAgeRangeGetsMatchNotice() throws Exception {
-        User viewer = register("UnknownAge");
-        viewer.setAgeRange(null);
+    void newPlayerIsDirectedToSetup() throws Exception {
+        User viewer = users.save(new User("UnknownAge", "unknown@example.com", "a".repeat(64)));
         users.flush();
         register("KnownAge");
 
         mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("players", List.of()))
-                .andExpect(content().string(containsString("An age is required to see matches.")));
+                .andExpect(redirectedUrl("/player-setup"));
     }
 
     @Test

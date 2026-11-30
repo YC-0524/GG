@@ -59,6 +59,11 @@ public class PlayerLikeController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 
+        if (!sender.allowsAgeBasedMatching() || !target.allowsAgeBasedMatching()
+                || (sender.getAgeRange() == AgeRange.TEEN) != (target.getAgeRange() == AgeRange.TEEN)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+
         if (!likes.existsBySenderIdAndTargetId(senderId, targetId)) {
             likes.save(new PlayerLike(sender, target));
         }

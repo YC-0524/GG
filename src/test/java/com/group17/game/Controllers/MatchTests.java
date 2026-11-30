@@ -53,7 +53,9 @@ class MatchTests {
 
     // helper functions
     private User register(String name) {
-        return users.saveAndFlush(new User(name, name + "@example.com", "a".repeat(64)));
+        User user = new User(name, name + "@example.com", "a".repeat(64));
+        user.updateAge(21, false);
+        return users.saveAndFlush(user);
     }
 
     private RequestPostProcessor loginAs(User user) {
