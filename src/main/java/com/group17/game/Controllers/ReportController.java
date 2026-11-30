@@ -75,7 +75,7 @@ public class ReportController {
                 user,
                 reportedUser.get(),
                 reason,
-                description);
+                trimmed);
 
         reportRepository.save(newReport);
 

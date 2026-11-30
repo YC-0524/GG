@@ -15,9 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.group17.game.DTOs.MatchViews.MatchSummary;
 import com.group17.game.Models.ActivityStatus;
-import com.group17.game.Models.ChatMessageRepository;
 import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.ProfileTag;
@@ -67,18 +65,16 @@ public class ProfileController {
     private final ProfileTagRepository profileTagRepository;
     private final ProfilePictureRepository profilePictureRepository;
     private final MatchService matchService;
-    private final ChatMessageRepository messageRepository;
     private final SosReplyRepository sosReplyRepository;
 
     public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
             ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository, SosReplyRepository sosReplyRepository,
-            MatchService matchService, ChatMessageRepository messageRepository) {
+            MatchService matchService) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
         this.matchService = matchService;
-        this.messageRepository = messageRepository;
         this.sosReplyRepository = sosReplyRepository;
     }
 
@@ -235,12 +231,7 @@ public class ProfileController {
         }
 
         // remove matches/cha
-        List<MatchSummary> matches = matchService.activeMatches(user.getId()).stream().filter(
-                match -> match.otherId() == blockedUser.getId()).toList();
-        for (MatchSummary summary : matches) {
-            messageRepository.deleteByPlayerMatchId(summary.matchId());
-            matchService.unmatch(summary.matchId(), blockedUser.getId());
-        }
+        matchService.deleteMatch(user, blockedUser);
 
         user.blockUser(blockedUser.getId());
         userRepository.save(user);
