@@ -1,5 +1,6 @@
 package com.group17.game.Models;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,15 +22,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("select new com.group17.game.DTOs.PlayerCard(u.id, u.username, u.avatar, u.activityStatus) "
             + "from User u where u.id <> :userId "
-            + "and u.ageRange in :ageRanges "
-            + "and (:filterAge = false or (u.agePublic = true and u.age between :minAge and :maxAge)) "
+            + "and ((u.birthDate between :earliest and :latest) or (u.birthDate is null and u.ageRange in :ageRanges "
+            + "and (:filterAge = false or u.age between :minAge and :maxAge))) "
             + "and (:anyRegion = true or u.region in :regions) "
             + "and not exists (select l.id from PlayerLike l "
             + "where l.sender.id = :userId and l.target.id = u.id) order by u.id")
     List<PlayerCard> findPlayerCardsExcluding(@Param("userId") Long userId,
             @Param("ageRanges") List<AgeRange> ageRanges, @Param("regions") List<Region> regions,
             @Param("anyRegion") boolean anyRegion, @Param("filterAge") boolean filterAge,
-            @Param("minAge") int minAge, @Param("maxAge") int maxAge);
+            @Param("minAge") int minAge, @Param("maxAge") int maxAge,
+            @Param("earliest") LocalDate earliest, @Param("latest") LocalDate latest);
 
     List<User> findByUsernameContaining(String username);
 

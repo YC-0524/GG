@@ -60,7 +60,7 @@ class DashboardTests {
 
     private User register(String name) {
         User user = new User(name, name + "@example.com", "a".repeat(64));
-        user.setAgeRange(AgeRange.AGE_18_24);
+        user.updateAge(21, false);
         return users.saveAndFlush(user);
     }
 
@@ -189,20 +189,22 @@ class DashboardTests {
     @Test
     void teenViewersOnlySeeTeensEvenWhenAnAdultAgeIsRequested() throws Exception {
         User viewer = register("TeenViewer");
-        viewer.setAgeRange(AgeRange.TEEN);
+        viewer.updateAge(16, true);
         User teen = register("TeenPlayer");
-        teen.setAgeRange(AgeRange.TEEN);
+        teen.updateAge(17, true);
+        User hidden = register("HiddenMinor");
+        hidden.updateAge(16, false);
         register("Adult");
         register("UnknownAge").setAgeRange(null);
         users.flush();
 
         mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())))));
+                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())), hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("ageRange", "AGE_18_24")
                         .with(authentication(login(viewer))))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())))));
+                .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(teen.getId())), hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("minAge", "18").with(authentication(login(viewer))))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("players", List.of()));
@@ -217,7 +219,7 @@ class DashboardTests {
 
         mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
                 .andExpect(status().isOk())
-                .andExpect(content().string(not(containsString("13–17"))))
+                .andExpect(content().string(not(containsString("7–17"))))
                 .andExpect(content().string(containsString("min=\"18\"")))
                 .andExpect(model().attribute("players", containsInAnyOrder(hasProperty("id", is(adult.getId())))));
         mockMvc.perform(get("/dashboard").param("ageRange", "TEEN").with(authentication(login(viewer))))
@@ -226,14 +228,15 @@ class DashboardTests {
     }
 
     @Test
-    void customAgeBoundsIncludeOnlyPublicAgesWithinTheRange() throws Exception {
+    void customAgeBoundsIncludePrivateAndPublicAgesWithinTheRange() throws Exception {
         User viewer = register("AdultViewer");
         User minimum = register("Minimum");
         minimum.updateAge(23, true);
         User maximum = register("Maximum");
         maximum.updateAge(28, true);
         register("TooOld").updateAge(29, true);
-        register("Private").updateAge(24, false);
+        User hidden = register("Private");
+        hidden.updateAge(24, false);
         register("LegacyAccount");
         register("Teen").updateAge(17, true);
         users.flush();
@@ -242,11 +245,11 @@ class DashboardTests {
                         .with(authentication(login(viewer))))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("23–28")))
-                .andExpect(content().string(containsString("Age filters only include players who show their age.")))
                 .andExpect(model().attribute("players", containsInAnyOrder(
-                        hasProperty("id", is(minimum.getId())), hasProperty("id", is(maximum.getId())))));
+                        hasProperty("id", is(minimum.getId())), hasProperty("id", is(maximum.getId())),
+                        hasProperty("id", is(hidden.getId())))));
         mockMvc.perform(get("/dashboard").param("minAge", "23").with(authentication(login(viewer))))
-                .andExpect(model().attribute("players", hasSize(3)));
+                .andExpect(model().attribute("players", hasSize(4)));
         mockMvc.perform(get("/dashboard").param("minAge", "28").param("maxAge", "23")
                         .with(authentication(login(viewer))))
                 .andExpect(model().attribute("invalidAgeBounds", true))
@@ -256,16 +259,13 @@ class DashboardTests {
     }
 
     @Test
-    void viewerWithoutAgeRangeGetsMatchNotice() throws Exception {
-        User viewer = register("UnknownAge");
-        viewer.setAgeRange(null);
+    void newPlayerIsDirectedToSetup() throws Exception {
+        User viewer = users.save(new User("UnknownAge", "unknown@example.com", "a".repeat(64)));
         users.flush();
         register("KnownAge");
 
         mockMvc.perform(get("/dashboard").with(authentication(login(viewer))))
-                .andExpect(status().isOk())
-                .andExpect(model().attribute("players", List.of()))
-                .andExpect(content().string(containsString("An age is required to see matches.")));
+                .andExpect(redirectedUrl("/player-setup"));
     }
 
     @Test

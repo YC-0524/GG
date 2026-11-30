@@ -14,6 +14,7 @@ import com.group17.game.Models.ChangePasswordFlow;
 import com.group17.game.Models.ChangePasswordFlowRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
+import com.group17.game.Utilities.SignupConsent;
 import com.group17.game.Utilities.HashUtil;
 import com.group17.game.Utilities.SecurityQuestions;
 
@@ -73,6 +74,7 @@ public class AuthTests {
     // grabs session
     private MockHttpSession registerAndGetSession(String email, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+        .param("profileConsent", "true")
         .with(csrf())
         .param("username", "Username1")
         .param("email", email)
@@ -87,8 +89,33 @@ public class AuthTests {
     }
 
     @Test
+    void registrationWithoutConsentDoesNotCreateAccount() throws Exception {
+        mockMvc.perform(post("/auth/register-email").with(csrf())
+                .param("username", "NoConsent")
+                .param("email", "no-consent@example.com")
+                .param("password", VALID_PASSWORD)
+                .param("confirmPassword", VALID_PASSWORD)
+                .param("questions", QUESTIONS)
+                .param("answers", ANSWERS))
+                .andExpect(redirectedUrl(SignupConsent.REQUIRED_REDIRECT));
+        assertNull(userRepository.findByEmail("no-consent@example.com"));
+    }
+
+    @Test
+    void socialRegistrationRequiresConsentBeforeRedirectingToProvider() throws Exception {
+        for (String provider : new String[] {"GOOGLE", "DISCORD"}) {
+            mockMvc.perform(post("/auth/register-social").with(csrf()).param("provider", provider))
+                    .andExpect(redirectedUrl(SignupConsent.REQUIRED_REDIRECT));
+        }
+        mockMvc.perform(post("/auth/register-social").with(csrf())
+                .param("provider", "GOOGLE").param("profileConsent", "true"))
+                .andExpect(redirectedUrl("/oauth2/authorization/google"));
+    }
+
+    @Test
     void testValidEmailRegistration() throws Exception {
         mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Username")
                 .param("email", "test@example.com")
@@ -98,11 +125,13 @@ public class AuthTests {
                 .param("answers", ANSWERS))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(view().name("redirect:/dashboard"));
+        assertTrue(userRepository.findByEmail("test@example.com").hasProfileConsent());
     }
 
     @Test
     void testInvalidEmailRegistration() throws Exception {
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Username")
                 .param("email", "")
@@ -122,6 +151,7 @@ public class AuthTests {
 
         // Duplicate email should fail
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Username2")
                 .param("email", "test@example.com")
@@ -139,6 +169,7 @@ public class AuthTests {
     void testRegistrationWeakPasswordRejected() throws Exception {
 
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Username")
                 .param("email", "test@example.com")
@@ -157,6 +188,7 @@ public class AuthTests {
     void testRegistrationMismatchedPasswordRejected() throws Exception {
 
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Username")
                 .param("email", "test@example.com")

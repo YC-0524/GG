@@ -1,6 +1,7 @@
 package com.group17.game.Controllers;
 
 import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +88,10 @@ public class DashboardController {
             return "redirect:/auth/login";
         }
 
+        if (user.getRole() == UserRole.USER && user.getAge() == null) {
+            return "redirect:/player-setup";
+        }
+
         model.addAttribute("user", user);
         List<String> selectedGenres = selectedOptions(GENRES, genres);
         List<Region> selectedRegions = REGIONS.stream().filter(region -> regions.contains(region.name())).toList();
@@ -103,10 +108,12 @@ public class DashboardController {
         boolean invalidAgeBounds = lowerAge < minimumAge || upperAge > maximumAge || lowerAge > upperAge;
         boolean filterAge = minAge != null || maxAge != null;
         boolean anyRegion = selectedRegions.isEmpty();
-        List<PlayerCard> candidates = viewerAge == null || invalidAgeBounds
+        LocalDate today = LocalDate.now();
+        List<PlayerCard> candidates = !user.allowsAgeBasedMatching() || invalidAgeBounds
                 ? List.of()
                 : userRepository.findPlayerCardsExcluding(userId, allowedAges,
-                        anyRegion ? REGIONS : selectedRegions, anyRegion, filterAge, lowerAge, upperAge);
+                        anyRegion ? REGIONS : selectedRegions, anyRegion, filterAge, lowerAge, upperAge,
+                        today.minusYears(upperAge + 1L).plusDays(1), today.minusYears(lowerAge));
         Set<String> matchingGames = selectedGenres.isEmpty() || candidates.isEmpty()
                 ? Set.of() : findMatchingGames(selectedGenres);
 

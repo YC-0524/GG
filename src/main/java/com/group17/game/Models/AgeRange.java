@@ -1,7 +1,7 @@
 package com.group17.game.Models;
 
 public enum AgeRange {
-    TEEN("13–17"),
+    TEEN("7–17"),
     AGE_18_24("18–24"),
     AGE_25_34("25–34"),
     AGE_35_PLUS("35+");

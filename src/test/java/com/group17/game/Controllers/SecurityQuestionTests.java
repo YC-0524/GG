@@ -63,6 +63,7 @@ public class SecurityQuestionTests {
 
     private MvcResult register(String[] questions, String[] answers) throws Exception {
         return mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Recoverer")
                 .param("email", EMAIL)
@@ -130,6 +131,7 @@ public class SecurityQuestionTests {
     @Test
     void registrationWithoutQuestionsRejected() throws Exception {
         MvcResult result = mockMvc.perform(post("/auth/register-email")
+                .param("profileConsent", "true")
                 .with(csrf())
                 .param("username", "Recoverer")
                 .param("email", EMAIL)
