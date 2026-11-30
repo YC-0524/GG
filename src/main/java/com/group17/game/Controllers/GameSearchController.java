@@ -16,9 +16,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.group17.game.Utilities.GameCatalog;
 import com.group17.game.Utilities.AvailableGameCatalog;
+import com.group17.game.Utilities.RawgService;
 
 import com.group17.game.DTOs.GamePlayer;
 import com.group17.game.DTOs.PlayerCard;
+import com.group17.game.DTOs.RawgResult;
 import com.group17.game.Models.ActivityStatus;
 import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.User;
@@ -27,6 +29,7 @@ import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.GameRequestRepository;
 import com.group17.game.Models.ProfileTag;
 import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.RawgGame;
 import com.group17.game.Models.RequestStatus;
 
 import jakarta.servlet.http.HttpSession;
@@ -35,6 +38,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.http.MediaType;
 
 
 @Controller 
@@ -43,19 +48,64 @@ public class GameSearchController {
     static final String RECENT_GAMES = "recentGames";
     static final int MAX_RECENT_GAMES = 3;
     static final int MAX_RECOMMENDED_GAMES = 3;
+    static final int MIN_RAWG_SEARCH_LENGTH = 3;
+    static final int MAX_RAWG_DROPDOWN_RESULTS = 8;
 
     private final GameEntryRepository gameEntryRepository;
     private final AvailableGameCatalog availableGameCatalog;
     private final GameRequestRepository gameRequestRepository;
     private final ProfileTagRepository profileTagRepository;
+    private final RawgService rawgService;
 
     public GameSearchController(GameEntryRepository gameEntryRepository, AvailableGameCatalog availableGameCatalog,
-            GameRequestRepository gameRequestRepository, ProfileTagRepository profileTagRepository)
+            GameRequestRepository gameRequestRepository, ProfileTagRepository profileTagRepository,
+            RawgService rawgService)
     {
         this.gameEntryRepository = gameEntryRepository;
         this.availableGameCatalog = availableGameCatalog;
         this.gameRequestRepository = gameRequestRepository;
         this.profileTagRepository = profileTagRepository;
+        this.rawgService = rawgService;
+    }
+
+    // Games from RAWG matching what the player typed (US 34). Only shown; adding one to our
+    // game list still goes through a game request and a moderator.
+    private List<RawgResult> rawgResults(String typed)
+    {
+        Set<String> pending = gameRequestRepository.findByStatusOrderByCreatedAtDesc(RequestStatus.PENDING).stream()
+                .map(request -> request.getGameName().strip().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        Map<String, String> approved = availableGameCatalog.all().keySet().stream()
+                .collect(Collectors.toMap(game -> game.strip().toLowerCase(Locale.ROOT), game -> game, (a, b) -> a));
+
+        return rawgService.search(typed).stream()
+                .map(game -> {
+                    String key = game.getName().strip().toLowerCase(Locale.ROOT);
+                    String approvedGame = approved.get(key);
+                    return new RawgResult(game.getName(), game.getCoverUrl(), game.getGenres(),
+                            approvedGame == null ? null : slug(approvedGame), pending.contains(key));
+                })
+                .toList();
+    }
+
+    // RAWG games for the search dropdown, fetched while the player types (US 34).
+    // Games already in our list are left out because the dropdown lists them already.
+    // Short searches return nothing, so RAWG isn't asked about every one or two letters.
+    // Needs a login like the rest of search (@CurrentUser), so visitors can't use up our RAWG quota.
+    @GetMapping(value = "/rawg", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public List<RawgResult> rawgDropdown(@RequestParam(name = "q", defaultValue = "") String query,
+            @CurrentUser User user)
+    {
+        String typed = query.strip();
+        if (typed.length() < MIN_RAWG_SEARCH_LENGTH)
+        {
+            return List.of();
+        }
+        return rawgResults(typed).stream()
+                .filter(result -> result.gamePageSlug() == null)
+                .limit(MAX_RAWG_DROPDOWN_RESULTS)
+                .toList();
     }
 
     @GetMapping("")
@@ -80,6 +130,7 @@ public class GameSearchController {
                 model.addAttribute("missingGame", typed);
                 model.addAttribute("requestPending",
                         gameRequestRepository.existsByGameNameIgnoreCaseAndStatus(typed, RequestStatus.PENDING));
+                model.addAttribute("rawgResults", rawgResults(typed));
                 return "gameNotFound";
             }
         }
@@ -132,7 +183,14 @@ public class GameSearchController {
 
         model.addAttribute("user", user);
         model.addAttribute("game", game.get());
-        model.addAttribute("genres", GameCatalog.genres(game.get()));
+        // Cover, genres and platforms from RAWG (US 35); our own genres when RAWG has none
+        Optional<RawgGame> rawg = rawgService.details(game.get());
+        List<String> rawgGenres = rawg.map(RawgGame::getGenres).filter(text -> !text.isBlank())
+                .map(text -> List.of(text.split(",\\s*"))).orElse(List.of());
+        model.addAttribute("genres", rawgGenres.isEmpty() ? GameCatalog.genres(game.get()) : rawgGenres);
+        model.addAttribute("coverUrl", rawg.map(RawgGame::getCoverUrl).orElse(null));
+        model.addAttribute("platforms", rawg.map(RawgGame::getPlatforms).filter(text -> !text.isBlank()).orElse(null));
+        model.addAttribute("fromRawg", rawg.isPresent());
         List<GamePlayer> allPlayers = playersFor(game.get(), user);
         List<String> tags = allPlayers.stream()
                 .flatMap(row -> row.getPlayer().getTags().stream())

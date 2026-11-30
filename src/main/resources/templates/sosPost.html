@@ -7,6 +7,7 @@
     <title th:text="${post.title} + ' | GAME GANG'">SOS | GAME GANG</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" th:href="@{/css/sos.css}">
+    <script src="/js/sosForm.js" defer></script>
 </head>
 
 <body>
@@ -17,10 +18,11 @@
             <a class="sos-back" th:href="@{/sos}">← Back to SOS Hub</a>
 
             <p class="success-message" th:if="${success}" th:text="${success}" role="status"></p>
+            <p class="error-message" th:if="${error}" th:text="${error}" role="alert"></p>
 
             <article class="sos-card">
                 <div class="sos-meta">
-                    <span class="sos-status" th:text="${post.status.label}">Open</span>
+                    <span class="sos-status" th:classappend="${post.status.name() == 'SOLVED'} ? 'is-solved'" th:text="${post.status.label}">Open</span>
                     <span class="sos-game" th:text="${post.gameName}">Minecraft</span>
                     <span class="sos-type" th:text="${post.type.label}">Single-player tips</span>
                 </div>
@@ -28,7 +30,9 @@
                 <p class="sos-details" th:unless="${#strings.isEmpty(post.details)}"
                    th:text="${post.details}"></p>
                 <ul class="sos-tags" th:unless="${#lists.isEmpty(post.hashtags)}" aria-label="Hashtags">
-                    <li th:each="tag : ${post.hashtags}" th:text="'#' + ${tag}">#boss-fight</li>
+                    <li th:each="tag : ${post.hashtags}">
+                        <a th:href="@{/sos(tag=${tag})}" th:text="'#' + ${tag}">#boss-fight</a>
+                    </li>
                 </ul>
                 <p class="sos-byline">
                     Posted by
@@ -36,6 +40,51 @@
                     · <span th:text="${post.createdAtLabel}">Nov 25, 2026</span>
                 </p>
             </article>
+
+            <section class="sos-replies" aria-labelledby="replies-title">
+                <h3 id="replies-title"
+                    th:text="${#lists.size(replies) == 1 ? '1 reply' : #lists.size(replies) + ' replies'}">Replies</h3>
+
+                <p class="sos-empty" th:if="${#lists.isEmpty(replies)}">
+                    No replies yet. Know the answer? Help out below.
+                </p>
+
+                <ul class="sos-list" th:unless="${#lists.isEmpty(replies)}">
+                    <li th:each="reply : ${replies}" th:id="'reply-' + ${reply.id}">
+                        <article class="sos-card sos-reply" th:classappend="${reply.helpful} ? 'is-helpful'">
+                            <span class="sos-helpful-badge" th:if="${reply.helpful}">✓ Helpful</span>
+                            <p class="sos-details" th:text="${reply.text}">Try fighting it from the pillars.</p>
+                            <div class="sos-reply-footer">
+                                <p class="sos-byline">
+                                    <a th:href="@{/profile/{id}(id=${reply.author.id})}" th:text="${reply.author.username}">player</a>
+                                    · <span th:text="${reply.createdAtLabel}">Nov 28, 2026</span>
+                                </p>
+                                <form th:if="${canMarkHelpful and reply.author.id != post.author.id}"
+                                      th:action="@{/sos/{id}/replies/{replyId}/helpful(id=${post.id},replyId=${reply.id})}"
+                                      method="post"
+                                      data-confirm="Mark this reply as helpful? This solves your SOS and can't be changed.">
+                                    <button type="submit" class="sos-helpful-button">Mark as helpful</button>
+                                </form>
+                            </div>
+                        </article>
+                    </li>
+                </ul>
+
+                <form class="sos-form" id="reply-form" th:action="@{/sos/{id}/replies(id=${post.id})}" method="post">
+                    <div class="field">
+                        <div class="field-label-row">
+                            <label for="reply-text">Your reply</label>
+                            <span class="char-count" data-count-for="reply-text"></span>
+                        </div>
+                        <textarea id="reply-text" name="text" maxlength="500" required
+                                  th:text="${replyText}"
+                                  placeholder="What worked for you?"></textarea>
+                    </div>
+                    <div class="sos-actions">
+                        <button type="submit">Post reply</button>
+                    </div>
+                </form>
+            </section>
         </main>
     </div>
 </body>

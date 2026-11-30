@@ -19,6 +19,7 @@ import com.group17.game.Models.CurrentUser;
 import com.group17.game.Models.GameEntryRepository;
 import com.group17.game.Models.ProfileTag;
 import com.group17.game.Models.ProfileTagRepository;
+import com.group17.game.Models.SosReplyRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 
@@ -71,16 +72,19 @@ public class ProfileController {
     private final ProfilePictureRepository profilePictureRepository;
     private final PlayerLikeRepository playerLikeRepository;
     private final PlayerMatchRepository playerMatchRepository;
+    private final SosReplyRepository sosReplyRepository;
 
     public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
             ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository,
-            PlayerLikeRepository playerLikeRepository, PlayerMatchRepository playerMatchRepository) {
+            PlayerLikeRepository playerLikeRepository, PlayerMatchRepository playerMatchRepository,
+            SosReplyRepository sosReplyRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
         this.playerLikeRepository = playerLikeRepository;
         this.playerMatchRepository = playerMatchRepository;
+        this.sosReplyRepository = sosReplyRepository;
     }
 
     @GetMapping("/me")
@@ -255,6 +259,7 @@ public class ProfileController {
         User profile = profileOption.get();
         // before the email/password are blanked below, so these lookups never save the blanked copy
         addLikeState(model, user, profile);
+        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
         profile.setPasswordHash("");
         profile.setEmail("");
         model.addAttribute("profile", profile);

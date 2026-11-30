@@ -98,6 +98,10 @@ public class SosPost {
         return status;
     }
 
+    public void setStatus(SosStatus status) {
+        this.status = status;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
