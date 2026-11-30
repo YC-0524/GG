@@ -1,6 +1,7 @@
 package com.group17.game.Controllers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -166,6 +167,7 @@ public class ReportTests {
         assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(user.getId(), 123456L).isEmpty());
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     @Transactional
     void testBlocking() throws Exception {
@@ -307,6 +309,7 @@ public class ReportTests {
                 .andExpect(redirectedUrl("/dashboard"));
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     @Transactional
     void testModeratorReportPageAsModerator() throws Exception {
@@ -342,8 +345,8 @@ public class ReportTests {
         mockMvc.perform(post("/report/resolve/" + report.getId())
                 .with(authentication(Helpers.login(moderator)))
                 .with(csrf()))
-                .andExpect(status().is2xxSuccessful())
-                .andExpect(view().name("reports"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/report/review"))
                 .andReturn();
 
         result = mockMvc.perform(get("/report/review")
@@ -359,5 +362,31 @@ public class ReportTests {
         reports = (List<UserReport>) model.get("reports");
         assertTrue(reports.size() == 0); // not displayed on page
         assertTrue(reportRepository.existsById(report.getId())); // should still exist
+    }
+
+    @Test
+    @Transactional
+    void adminCanDeleteUserWhoFiledAReport() throws Exception {
+        User admin = Helpers.generateRandomValidTestUser();
+        admin.setRole(UserRole.ADMIN);
+        userRepository.save(admin);
+
+        User reporter = Helpers.generateRandomValidTestUser();
+        userRepository.save(reporter);
+
+        User reported = Helpers.generateRandomValidTestUser();
+        userRepository.save(reported);
+
+        reportRepository.save(new UserReport(reporter, reported, "cheating", "Bro's hacking"));
+
+        mockMvc.perform(post("/dashboard/admin/users/" + reporter.getId() + "/delete")
+                .with(authentication(Helpers.login(admin)))
+                .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard/admin"));
+        userRepository.flush();
+
+        assertFalse(userRepository.existsById(reporter.getId()));
+        assertTrue(reportRepository.findByUser_IdAndReportedUser_Id(reporter.getId(), reported.getId()).isEmpty());
     }
 }
