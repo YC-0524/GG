@@ -54,6 +54,13 @@ import com.group17.game.Utilities.AvatarImages;
 import com.group17.game.Utilities.MatchService;
 import com.group17.game.Utilities.AvatarImages.InvalidAvatarException;
 
+// Like from a profile (Search Users / Search Games)
+import com.group17.game.Models.AgeRange;
+import com.group17.game.Models.PlayerLikeRepository;
+import com.group17.game.Models.PlayerMatch;
+import com.group17.game.Models.PlayerMatchRepository;
+
+
 @Controller
 @RequestMapping("/profile") // prefixes /profile to other routes in here
 public class ProfileController {
@@ -66,19 +73,24 @@ public class ProfileController {
     private final GameEntryRepository gameEntryRepository;
     private final ProfileTagRepository profileTagRepository;
     private final ProfilePictureRepository profilePictureRepository;
+    private final PlayerLikeRepository playerLikeRepository;
+    private final PlayerMatchRepository playerMatchRepository;
+    private final SosReplyRepository sosReplyRepository;
     private final MatchService matchService;
     private final ChatMessageRepository messageRepository;
-    private final SosReplyRepository sosReplyRepository;
 
     public ProfileController(UserRepository userRepo, GameEntryRepository gameEntryRepo,
-            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository, SosReplyRepository sosReplyRepository,
-            MatchService matchService, ChatMessageRepository messageRepository) {
+            ProfileTagRepository profileTagRepository, ProfilePictureRepository profilePictureRepository,
+            PlayerLikeRepository playerLikeRepository, PlayerMatchRepository playerMatchRepository,
+            SosReplyRepository sosReplyRepository, MatchService matchService, ChatMessageRepository messageRepository) {
         this.userRepository = userRepo;
         this.gameEntryRepository = gameEntryRepo;
         this.profileTagRepository = profileTagRepository;
         this.profilePictureRepository = profilePictureRepository;
         this.matchService = matchService;
         this.messageRepository = messageRepository;
+        this.playerLikeRepository = playerLikeRepository;
+        this.playerMatchRepository = playerMatchRepository;
         this.sosReplyRepository = sosReplyRepository;
     }
 
@@ -304,6 +316,8 @@ public class ProfileController {
             return "redirect:/dashboard";
         }
 
+        // before the email/password are blanked below, so these lookups never save the blanked copy
+        addLikeState(model, user, profile);
         model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrueAndRemovedFalse(userID));
         profile.setPasswordHash("");
         profile.setEmail("");
@@ -324,6 +338,43 @@ public class ProfileController {
 
 
         return "profile";
+    }
+
+    // What the Like area on another player's profile shows:
+    // "like" = Like button, "liked" = this player already liked them,
+    // "matched" = they already matched (link to the chat), null = nothing
+    private void addLikeState(Model model, User viewer, User profile) {
+        String likeState = null;
+        Long matchId = null;
+
+        if (viewer != null && viewer.getId() != profile.getId() && sameAgeGroup(viewer, profile)) {
+            long userAId = Math.min(viewer.getId(), profile.getId());
+            long userBId = Math.max(viewer.getId(), profile.getId());
+            Optional<PlayerMatch> match = playerMatchRepository.findByUserAIdAndUserBId(userAId, userBId);
+
+            if (match.isPresent()) {
+                // an ended match can't start again, so nothing is shown after an unmatch (US 50)
+                if (match.get().isActive()) {
+                    likeState = "matched";
+                    matchId = match.get().getId();
+                }
+            } else if (playerLikeRepository.existsBySenderIdAndTargetId(viewer.getId(), profile.getId())) {
+                likeState = "liked";
+            } else {
+                likeState = "like";
+            }
+        }
+
+        model.addAttribute("likeState", likeState);
+        model.addAttribute("matchId", matchId);
+    }
+
+    // Same rule as the dashboard: teens only match with teens, adults only with adults
+    private static boolean sameAgeGroup(User viewer, User profile) {
+        if (viewer.getAgeRange() == null || profile.getAgeRange() == null) {
+            return false;
+        }
+        return (viewer.getAgeRange() == AgeRange.TEEN) == (profile.getAgeRange() == AgeRange.TEEN);
     }
 
     @GetMapping("/{userID}/tags")

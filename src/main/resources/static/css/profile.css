@@ -310,3 +310,60 @@
         transition: none;
     }
 }
+
+/* Like on another player's profile */
+.profile-like {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+    margin-left: auto;
+    text-align: right;
+}
+
+.profile-like-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1.1rem;
+    border: 1px solid #70f5b4;
+    border-radius: 999px;
+    background: transparent;
+    color: #70f5b4;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.profile-like-button svg {
+    width: 18px;
+    height: 18px;
+}
+
+.profile-like-button:not(:disabled):hover {
+    background: #70f5b4;
+    color: #0c0e1c;
+}
+
+.profile-like-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.profile-like-note {
+    color: var(--muted-text);
+}
+
+.profile-chat-link {
+    font-weight: 600;
+    color: var(--success-color);
+}
+
+.profile-like-error {
+    margin: 0;
+    color: var(--danger-color);
+}
+
+.profile-like-error:empty {
+    display: none;
+}

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/css/playerCards.css">
     <link rel="stylesheet" th:href="@{/css/report.css}">
     <script th:src="@{/js/report.js}" defer></script>
+    <link rel="stylesheet" href="/css/matchDialog.css">
 </head>
 
 <body>
@@ -182,7 +183,7 @@
         <div class="match-dialog-actions">
             <a id="match-dialog-link" class="match-dialog-primary"
                 th:href="${single} ? @{/matches/{id}(id=${newMatches[0].matchId()})} : @{/matches}"
-                th:text="${single} ? 'Send a message' : 'See matches'">Send a message</a>
+                th:text="${single} ? 'Send a message' : 'See chats'">Send a message</a>
             <button type="button" id="match-dialog-close">Keep browsing</button>
         </div>
     </dialog>

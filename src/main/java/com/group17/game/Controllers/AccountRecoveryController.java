@@ -4,7 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,6 +26,7 @@ import com.group17.game.Models.UserRepository;
 import com.group17.game.Utilities.HashUtil;
 import com.group17.game.Utilities.PasswordPolicy;
 import com.group17.game.Utilities.SecurityQuestions;
+import com.group17.game.Utilities.UnknownEmailRecovery;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -33,27 +36,33 @@ import jakarta.servlet.http.HttpSession;
 @RequestMapping("/auth")
 public class AccountRecoveryController {
     private static final String RECOVERY_USER = "recoverUserId";
+    // US 60: set instead of RECOVERY_USER when the email has no recoverable account
+    private static final String RECOVERY_EMAIL = "recoverUnknownEmail";
     private static final String RESET_USER = "resetUserId";
     private static final String RESET_EXPIRES = "resetExpiresAt";
 
     static final int MAX_ATTEMPTS = 5;
     static final Duration LOCK_DURATION = Duration.ofMinutes(60);
     private static final long RESET_WINDOW_MS = 600 * 1000; // 10 min
+    private static final long MIN_RECOVERY_RESPONSE_NANOS = Duration.ofMillis(250).toNanos();
 
     private final UserRepository userRepository;
     private final SecurityAnswerRepository securityAnswerRepository;
     private final ChangePasswordFlowRepository changePasswordFlowRepository;
     private final RecoveryAttemptRepository recoveryAttemptRepository;
+    private final UnknownEmailRecovery unknownEmailRecovery;
 
     public AccountRecoveryController(
         UserRepository userRepository,
         SecurityAnswerRepository securityAnswerRepository,
         ChangePasswordFlowRepository changePasswordFlowRepository,
-        RecoveryAttemptRepository recoveryAttemptRepository) {
+        RecoveryAttemptRepository recoveryAttemptRepository,
+        UnknownEmailRecovery unknownEmailRecovery) {
             this.userRepository = userRepository;
             this.changePasswordFlowRepository = changePasswordFlowRepository;
             this.securityAnswerRepository = securityAnswerRepository;
             this.recoveryAttemptRepository = recoveryAttemptRepository;
+            this.unknownEmailRecovery = unknownEmailRecovery;
     }
 
     // find by email
@@ -63,31 +72,55 @@ public class AccountRecoveryController {
         return "login";
     }
 
+    // US 60: a real email and an unknown one must look exactly the same from here on
     @PostMapping("/forgot-password")
     public String startRecovery(@RequestParam String email, HttpSession session) {
+        return withMinimumResponseTime(() -> startRecoveryInternal(email, session));
+    }
+
+    private String startRecoveryInternal(String email, HttpSession session) {
         clearRecovery(session);
         clearReset(session);
 
-        User user = userRepository.findByEmail(email.trim());
-        if (user == null || !securityAnswerRepository.existsByUserID(user.getId())) {
-            return "redirect:/auth/forgot-password?error=" + encode("We couldn't find an account with security questions for that email.");
-        }
+        // Use the same canonical email for lookup, session state, and fake recovery state.
+        String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmailIgnoreCase(cleanEmail);
+        boolean realAccount = user != null && securityAnswerRepository.existsByUserID(user.getId());
 
-        Instant lockedUntil = lockedUntil(user.getId());
+        Instant lockedUntil = realAccount
+                ? lockedUntil(user.getId())
+                : unknownEmailRecovery.lockedUntil(cleanEmail);
         if (lockedUntil != null) {
             return "redirect:/auth/forgot-password?error=" + encode(lockedMessage(lockedUntil));
         }
-        
-        session.setAttribute(RECOVERY_USER, user.getId());
+
+        if (realAccount) {
+            session.setAttribute(RECOVERY_USER, user.getId());
+        } else {
+            session.setAttribute(RECOVERY_EMAIL, cleanEmail);
+        }
         return "redirect:/auth/forgot-password/questions";
     }
-    
+
     // answer questions
     @GetMapping("/forgot-password/questions")
     public String recoveryQuestionsPage(HttpSession session, Model model) {
         Long userId = (Long) session.getAttribute(RECOVERY_USER);
+        String fakeEmail = (String) session.getAttribute(RECOVERY_EMAIL);
 
-        if (userId == null) return "redirect:/auth/forgot-password";
+        if (userId == null && fakeEmail == null) return "redirect:/auth/forgot-password";
+
+        if (userId == null) {
+            Instant fakeLock = unknownEmailRecovery.lockedUntil(fakeEmail);
+            if (fakeLock != null) {
+                clearRecovery(session);
+                return "redirect:/auth/forgot-password?error=" + encode(lockedMessage(fakeLock));
+            }
+
+            model.addAttribute("mode", "forgot-questions");
+            model.addAttribute("recoveryQuestions", unknownEmailRecovery.questionsFor(fakeEmail));
+            return "login";
+        }
 
         Instant lockedUntil = lockedUntil(userId);
         if (lockedUntil != null) {
@@ -109,9 +142,33 @@ public class AccountRecoveryController {
 
     @PostMapping("/forgot-password/questions")
     public String checkRecoveryAnswers(HttpServletRequest request, HttpSession session) {
-        Long userId = (Long) session.getAttribute(RECOVERY_USER);
+        return withMinimumResponseTime(() -> checkRecoveryAnswersInternal(request, session));
+    }
 
-        if (userId == null) return "redirect:/auth/forgot-password";
+    private String checkRecoveryAnswersInternal(HttpServletRequest request, HttpSession session) {
+        Long userId = (Long) session.getAttribute(RECOVERY_USER);
+        String fakeEmail = (String) session.getAttribute(RECOVERY_EMAIL);
+
+        if (userId == null && fakeEmail == null) return "redirect:/auth/forgot-password";
+
+        List<String> answers = SecurityQuestions.formValues(request, "answers");
+
+        // US 60: no real account behind this email, so every answer is wrong
+        if (userId == null) {
+            Instant fakeLock = unknownEmailRecovery.lockedUntil(fakeEmail);
+            if (fakeLock != null) {
+                clearRecovery(session);
+                return "redirect:/auth/forgot-password?error=" + encode(lockedMessage(fakeLock));
+            }
+
+            // Match the answer hashing work performed for real accounts.
+            for (String answer : answers) {
+                SecurityQuestions.hashAnswer(0, answer);
+            }
+
+            int remaining = unknownEmailRecovery.recordFailure(fakeEmail, MAX_ATTEMPTS, LOCK_DURATION);
+            return failureRedirect(session, remaining);
+        }
 
         Instant lockedUntil = lockedUntil(userId);
         if (lockedUntil != null) {
@@ -120,7 +177,6 @@ public class AccountRecoveryController {
         }
 
         List<SecurityAnswer> saved = securityAnswerRepository.findByUserIDOrderByIdAsc(userId);
-        List<String> answers = SecurityQuestions.formValues(request, "answers");
 
         boolean allCorrect = !saved.isEmpty() && answers.size() == saved.size();
         for (int i = 0; allCorrect && i < saved.size(); i++) {
@@ -128,16 +184,7 @@ public class AccountRecoveryController {
         }
 
         if (!allCorrect) {
-            int remaining = recordFailure(userId);
-
-            if (remaining == 0) {
-                clearRecovery(session);
-                return "redirect:/auth/forgot-password?error=" 
-                        + encode(lockedMessage(Instant.now().plus(LOCK_DURATION)));
-            }
-
-            return "redirect:/auth/forgot-password/questions?error=" 
-                        + encode("One or more answers is incorrect. " + remaining + (remaining == 1 ? " attempt" : " attempts") + " left.");
+            return failureRedirect(session, recordFailure(userId));
         }
 
         clearFailures(userId);
@@ -202,6 +249,38 @@ public class AccountRecoveryController {
         return UriUtils.encodeQueryParam(text, StandardCharsets.UTF_8);
     }
 
+    // Keeps both account-existence paths above a shared timing floor.
+    private static <T> T withMinimumResponseTime(Supplier<T> operation) {
+        long startedAt = System.nanoTime();
+        try {
+            return operation.get();
+        } finally {
+            long remaining = MIN_RECOVERY_RESPONSE_NANOS - (System.nanoTime() - startedAt);
+            if (remaining > 0) {
+                try {
+                    long millis = remaining / 1_000_000;
+                    int nanos = (int) (remaining % 1_000_000);
+                    Thread.sleep(millis, nanos);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+    }
+
+    // shared by real and unknown emails so the wrong-answer response is identical
+    private static String failureRedirect(HttpSession session, int remaining) {
+        if (remaining == 0) {
+            clearRecovery(session);
+            return "redirect:/auth/forgot-password?error="
+                    + encode(lockedMessage(Instant.now().plus(LOCK_DURATION)));
+        }
+
+        return "redirect:/auth/forgot-password/questions?error="
+                + encode("One or more answers is incorrect. " + remaining
+                        + (remaining == 1 ? " attempt" : " attempts") + " left.");
+    }
+
     private Instant lockedUntil(long userId) {
         return recoveryAttemptRepository.findByUserID(userId).filter(attempt -> attempt.isLocked(Instant.now()))
                 .map(RecoveryAttempt::getLockedUntil).orElse(null);
@@ -260,6 +339,7 @@ public class AccountRecoveryController {
 
     private static void clearRecovery(HttpSession session) {
         session.removeAttribute(RECOVERY_USER);
+        session.removeAttribute(RECOVERY_EMAIL);
     }
 
     private static void clearReset(HttpSession session) {
