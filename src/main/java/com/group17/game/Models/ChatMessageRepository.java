@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import jakarta.transaction.Transactional;
+
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
     // oldest to newest
     List<ChatMessage> findByPlayerMatchIdOrderByCreatedAtAscIdAsc(Long matchId);
@@ -34,5 +36,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             """)
     void deleteAllForUser(@Param("userId") Long userId);
 
+    @Transactional 
     void deleteByPlayerMatchId(Long matchId);
 }
