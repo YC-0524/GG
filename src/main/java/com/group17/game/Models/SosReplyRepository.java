@@ -10,8 +10,10 @@ public interface SosReplyRepository extends JpaRepository<SosReply, Long> {
     // The helpful reply first, then the rest oldest first (like a conversation)
     List<SosReply> findByPostIdOrderByHelpfulDescCreatedAtAscIdAsc(Long postId);
 
+    List<SosReply> findByPostIdAndRemovedFalseOrderByHelpfulDescCreatedAtAscIdAsc(Long postId);
+
     // Shown on the profile: how many of this player's answers were marked helpful
-    long countByAuthorIdAndHelpfulTrue(Long authorId);
+    long countByAuthorIdAndHelpfulTrueAndRemovedFalse(Long authorId);
 
     // Used when an admin deletes a user
     List<SosReply> findByAuthorIdAndHelpfulTrue(Long authorId);

@@ -18,6 +18,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     User findByEmailIgnoreCase(String email);
 
     User findByUsername(String username);
+
     boolean existsByUsernameIgnoreCaseAndIdNot(String username, long id);
 
     @Query("select new com.group17.game.DTOs.PlayerCard(u.id, u.username, u.avatar, u.activityStatus) "
@@ -26,7 +27,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
             + "and (:filterAge = false or (u.agePublic = true and u.age between :minAge and :maxAge)) "
             + "and (:anyRegion = true or u.region in :regions) "
             + "and not exists (select l.id from PlayerLike l "
-            + "where l.sender.id = :userId and l.target.id = u.id) order by u.id")
+            + "where l.sender.id = :userId and l.target.id = u.id) "
+            + "and not exists (select 1 from User me join me.blockedUsers b "
+            + "where me.id = :userId and b = u.id) "
+            + "and not exists (select 1 from User them join them.blockedUsers b2 "
+            + "where them.id = u.id and b2 = :userId) "
+            + "order by u.id")
     List<PlayerCard> findPlayerCardsExcluding(@Param("userId") Long userId,
             @Param("ageRanges") List<AgeRange> ageRanges, @Param("regions") List<Region> regions,
             @Param("anyRegion") boolean anyRegion, @Param("filterAge") boolean filterAge,

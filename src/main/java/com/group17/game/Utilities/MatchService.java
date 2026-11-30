@@ -33,11 +33,12 @@ import com.group17.game.Models.User;
 public class MatchService {
     public static final String CHAT_UNAVAILABLE = "That chat is no longer available.";
     public static final String EMPTY_MESSAGE = "Type a message first.";
+    public static final String BLOCKED_MESSAGE = "Unable to send messages to blocked users.";
     public static final String MESSAGE_TOO_LONG = "Messages can be up to " + ChatMessage.MAX_LENGTH + " characters.";
     private static final int PREVIEW_LENGTH = 60;
 
-    static final DateTimeFormatter MESSAGE_TIME =
-            DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH).withZone(ZoneId.systemDefault());
+    static final DateTimeFormatter MESSAGE_TIME = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.ENGLISH)
+            .withZone(ZoneId.systemDefault());
 
     private final PlayerMatchRepository matches;
     private final ChatMessageRepository messages;
@@ -53,15 +54,30 @@ public class MatchService {
     public LikeResult createMatch(User liker, User other) {
         long userAId = Math.min(liker.getId(), other.getId());
         long userBId = Math.max(liker.getId(), other.getId());
+        if (liker.hasBlockedUser(other.getId()) || other.hasBlockedUser(liker.getId())) {
+            return LikeResult.noMatch();
+        }
+
         if (matches.findByUserAIdAndUserBId(userAId, userBId).isPresent()) {
             return LikeResult.noMatch();
         }
 
         PlayerMatch match = new PlayerMatch(liker, other);
-        // the liker sees "It's a match!" right away; the other player sees it next time they visit
+        // the liker sees "It's a match!" right away; the other player sees it next time
+        // they visit
         match.markSeen(liker.getId(), Instant.now());
         matches.save(match);
         return new LikeResult(true, match.getId(), other.getUsername());
+    }
+
+    @Transactional
+    public void deleteMatch(User user, User other) {
+        List<MatchSummary> matches = this.activeMatches(user.getId()).stream().filter(
+                match -> match.otherId() == other.getId()).toList();
+        for (MatchSummary summary : matches) {
+            messages.deleteByPlayerMatchId(summary.matchId());
+            this.unmatch(summary.matchId(), other.getId());
+        }
     }
 
     // The Matches list, most recent activity first
@@ -106,7 +122,8 @@ public class MatchService {
         return fresh;
     }
 
-    // Opens the chat and marks it as read. 404 if it isn't this player's match, 410 if it was closed.
+    // Opens the chat and marks it as read. 404 if it isn't this player's match, 410
+    // if it was closed.
     @Transactional
     public ChatView openChat(long matchId, long userId) {
         PlayerMatch match = requireOpenMatch(matchId, userId);
@@ -139,10 +156,15 @@ public class MatchService {
         return views;
     }
 
-    // Throws IllegalArgumentException with a message for the player if the text isn't allowed
+    // Throws IllegalArgumentException with a message for the player if the text
+    // isn't allowed
     @Transactional
     public void sendMessage(long matchId, long userId, String text) {
         PlayerMatch match = requireOpenMatch(matchId, userId);
+        if (match.getUserA().hasBlockedUser(match.getUserB().getId())
+                || match.getUserB().hasBlockedUser(match.getUserA().getId())) {
+            throw new IllegalArgumentException(BLOCKED_MESSAGE);
+        }
 
         String body = text == null ? "" : text.replace("\r\n", "\n").strip();
         if (body.isEmpty()) {
@@ -158,7 +180,8 @@ public class MatchService {
     }
 
     // Ends the match for both players, which also closes the chat.
-    // Both likes stay saved, so the two players aren't recommended to each other again.
+    // Both likes stay saved, so the two players aren't recommended to each other
+    // again.
     // Returns the other player's username.
     @Transactional
     public String unmatch(long matchId, long userId) {
@@ -171,7 +194,8 @@ public class MatchService {
         return match.other(userId).getUsername();
     }
 
-    // Total unread messages across all of a player's matches (the badge in the side navigation)
+    // Total unread messages across all of a player's matches (the badge in the side
+    // navigation)
     @Transactional(readOnly = true)
     public long unreadMessageCount(Long userId) {
         if (userId == null) {
@@ -180,7 +204,8 @@ public class MatchService {
         return unreadByMatch(userId).values().stream().mapToLong(Long::longValue).sum();
     }
 
-    // Removes every match and message involving this player (used when an admin deletes a user)
+    // Removes every match and message involving this player (used when an admin
+    // deletes a user)
     @Transactional
     public void deleteAllForUser(long userId) {
         messages.deleteAllForUser(userId);
@@ -222,7 +247,8 @@ public class MatchService {
         return message.getSender().getId() == userId ? "You: " + text : text;
     }
 
-    // same rules as PlayerCard: only web images and the site's own images, never script URLs
+    // same rules as PlayerCard: only web images and the site's own images, never
+    // script URLs
     public static String safeAvatar(String avatar) {
         if (avatar == null) {
             return null;

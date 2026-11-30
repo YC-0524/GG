@@ -340,3 +340,39 @@
 .sos-helpful-button:hover {
     border-color: var(--success-color);
 }
+
+/* US 55 styles */
+.sos-report summary {
+    width: fit-content;
+    color: var(--muted-text);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.sos-report summary:hover {
+    color: var(--danger-color);
+}
+
+.sos-report-form {
+    display: grid;
+    gap: 0.35rem;
+    max-width: 28rem;
+    margin-top: 0.5rem;
+}
+
+.sos-report-form select,
+.sos-report-form textarea {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
+    background: var(--page-background);
+}
+
+.sos-report-form button {
+    justify-self: start;
+    background: transparent;
+    color: var(--danger-color);
+}

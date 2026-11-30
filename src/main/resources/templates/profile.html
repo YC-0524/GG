@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="/css/matchDialog.css">
     <script src="/js/profileUsername.js" defer></script>
     <script src="/js/profileAvatar.js" defer></script>
+    <link rel="stylesheet" th:href="@{/css/report.css}">
+    <script th:src="@{/js/report.js}" defer></script>
     <script src="/js/profileLike.js" defer></script>
 </head>
 
@@ -29,7 +31,8 @@
                     <span class="avatar-overlay" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                            <path
+                                d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
                             <circle cx="12" cy="13" r="3" />
                         </svg>
                         Change
@@ -56,7 +59,8 @@
                             </button>
                             <span th:unless="${canChangeUsername}" th:text="${profile.username}">John Doe</span>
                         </h1>
-                        <span th:if="${canChangeUsername}" id="username-hint" class="username-hint">Click to change your username</span>
+                        <span th:if="${canChangeUsername}" id="username-hint" class="username-hint">Click to change your
+                            username</span>
                         <span th:unless="${canChangeUsername}" class="muted-text"
                             th:text="'You can change your username again on ' + ${nextUsernameChange}"></span>
                     </div>
@@ -72,7 +76,8 @@
                             aria-describedby="username-rules" required />
                         <button type="submit">Save</button>
                         <button type="button" id="username-cancel">Cancel</button>
-                        <span id="username-rules" class="username-rules">3–20 letters, numbers or underscores. You can change it once every 30 days.</span>
+                        <span id="username-rules" class="username-rules">3–20 letters, numbers or underscores. You can
+                            change it once every 30 days.</span>
                     </form>
                 </div>
 
@@ -96,13 +101,17 @@
                 </div>
             </section>
 
-            <p class="success-message" role="status" th:if="${isOwner and param.passwordChanged != null}">Your password has been updated.</p>
+            <p class="success-message" role="status" th:if="${isOwner and param.passwordChanged != null}">Your password
+                has been updated.</p>
             <p class="success-message" role="status" th:if="${isOwner and param.usernameChanged != null}"
-                th:text="'Your username has been updated. You can change your username again on ' + ${nextUsernameChange}">Your username has been updated.</p>
-            <p class="error-message" role="alert" th:if="${isOwner and param.usernameError != null}" th:text="${param.usernameError}"></p>
-            <p class="success-message" role="status" th:if="${isOwner and param.avatarChanged != null}">Profile picture updated</p>
-            <p class="error-message" role="alert" th:if="${isOwner and param.avatarError != null}" th:text="${param.avatarError}"
-                data-avatar-error></p>
+                th:text="'Your username has been updated. You can change your username again on ' + ${nextUsernameChange}">
+                Your username has been updated.</p>
+            <p class="error-message" role="alert" th:if="${isOwner and param.usernameError != null}"
+                th:text="${param.usernameError}"></p>
+            <p class="success-message" role="status" th:if="${isOwner and param.avatarChanged != null}">Profile picture
+                updated</p>
+            <p class="error-message" role="alert" th:if="${isOwner and param.avatarError != null}"
+                th:text="${param.avatarError}" data-avatar-error></p>
 
             <section th:if="${canChangeAvatar}" id="avatar-panel" class="profile-section avatar-panel"
                 aria-labelledby="avatar-panel-title" hidden>
@@ -115,8 +124,8 @@
                         </div>
                         <div class="avatar-form-fields">
                             <label for="avatar-input">Choose an image</label>
-                            <input type="file" name="avatar" id="avatar-input"
-                                accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-rules" required />
+                            <input type="file" name="avatar" id="avatar-input" accept="image/jpeg,image/png,image/webp"
+                                aria-describedby="avatar-rules" required />
                             <span id="avatar-rules" class="muted-text avatar-rules">
                                 JPG, PNG or WebP, up to 2 MB and at least 128 × 128 px. It will be cropped to a square.
                                 You can change it once a day.
@@ -137,7 +146,18 @@
                 <span th:text="'Helpful SOS answers: ' + ${helpfulAnswers}">Helpful SOS answers: 0</span>
                 <span th:replace="~{roleBadge :: roleBadge(${profile.role})}"></span>
                 <div th:replace="~{profileTags :: profileTags(${tags})}" th:hidden="{#lists.isEmpty(tags)}"></div>
+                <div th:hidden="${isOwner}" class="report-buttons">
+                    <div th:replace="~{report :: report(${profile})}"></div>
+                    <div th:replace="~{blockButton :: blockButton(${profile})}"></div>
+                </div>
                 <a th:if="${isOwner}" th:href="@{/auth/change-password}" class="button-link">Change password</a>
+
+                <div th:if="${isOwner}" class="unblock-users">
+                    <div th:each="b : ${blockedUsers}" class="unblock-user">
+                        <span th:text="${b.username}"></span>
+                        <div th:replace="~{unblockButton :: unblockButton(${b})}"></div>
+                    </div>
+                </div>
             </section>
             <section class="profile-section">
                 <div class="profile-games-header">
