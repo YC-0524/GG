@@ -18,6 +18,7 @@ import com.group17.game.Models.RequestStatus;
 import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SosReply;
 import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosReportRepository;
 import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
@@ -42,8 +43,9 @@ public class AdminController {
     private final MatchService matchService;
     private final UserReportRepository reportRepository;
     private final SosReplyRepository sosReplyRepository;
+    private final SosReportRepository sosReportRepository;
 
-    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
+    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, SosReportRepository sosReportRepository,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
         MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository, UserReportRepository reportRepository) {
         this.userRepository = userRepository;
@@ -56,6 +58,7 @@ public class AdminController {
         this.matchService = matchService;
         this.reportRepository = reportRepository;
         this.sosReplyRepository = sosReplyRepository;
+        this.sosReportRepository = sosReportRepository;
     }
 
     // suspends user
@@ -131,6 +134,7 @@ public class AdminController {
         }
 
         reportRepository.deleteByReportedUser_Id(id);
+        reportRepository.deleteByUser_Id(id);
         loginConnectionRepository.deleteByUserID(id);
         requestRepository.deleteByTargetUserId(id);
         playerLikeRepository.deleteBySenderId(id);
@@ -143,6 +147,9 @@ public class AdminController {
         for (SosReply reply : sosReplyRepository.findByAuthorIdAndHelpfulTrue(id)) {
             reply.getPost().setStatus(SosStatus.OPEN);
         }
+        sosReportRepository.deleteByReporterId(id);
+        sosReportRepository.deleteByPostAuthorId(id);
+        sosReportRepository.deleteByReplyAuthorId(id);
         // their replies, and other players' replies on their posts, must go before the posts 
         sosReplyRepository.deleteByAuthorId(id);
         sosReplyRepository.deleteByPostAuthorId(id);

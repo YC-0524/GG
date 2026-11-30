@@ -19,5 +19,7 @@ public interface UserReportRepository extends JpaRepository<UserReport, Long> {
 
     void deleteByReportedUser_Id(Long reportedUserId);
 
+    void deleteByUser_Id(Long userId);
+
     Optional<UserReport> findByUser_IdAndReportedUser_Id(Long userId, Long reportedUserId);
 }

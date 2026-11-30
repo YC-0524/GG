@@ -1,8 +1,10 @@
 package com.group17.game.Utilities;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -20,6 +22,9 @@ public final class SosPolicy {
     public static final List<String> SUGGESTED_HASHTAGS = List.of(
             "boss-fight", "ranked-tips", "build-help", "quest-help",
             "beginner", "raid", "speedrun", "need-carry");
+
+    public static final Map<String, String> REPORT_REASONS = mapOfReasons();
+    public static final int MAX_REPORT_DESCRIPTION_LENGTH = 255;
 
     private static final Pattern HASHTAG = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
 
@@ -79,6 +84,28 @@ public final class SosPolicy {
         }
         if (text.length() > MAX_REPLY_LENGTH) {
             return Optional.of("Replies can be at most " + MAX_REPLY_LENGTH + " characters.");
+        }
+        return Optional.empty();
+    }
+
+    // hashmap helpers
+    private static Map<String, String> mapOfReasons() {
+        Map<String, String> reasons = new LinkedHashMap<>();
+        reasons.put("spam", "Spam");
+        reasons.put("harassment", "Harassment");
+        reasons.put("offensive", "Offensive or inappropriate");
+        reasons.put("off-topic", "Off-topic");
+        reasons.put("other", "Other");
+        return java.util.Collections.unmodifiableMap(reasons);
+    }
+
+    // Returns the problem with a report, or empty if it's fine. The note is optional.
+    public static Optional<String> validateReport(String reason, String description) {
+        if (reason == null || !REPORT_REASONS.containsKey(reason)) {
+            return Optional.of("Please choose a reason for the report.");
+        }
+        if (description != null && description.length() > MAX_REPORT_DESCRIPTION_LENGTH) {
+            return Optional.of("The note can be at most " + MAX_REPORT_DESCRIPTION_LENGTH + " characters.");
         }
         return Optional.empty();
     }

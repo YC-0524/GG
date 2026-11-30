@@ -39,6 +39,27 @@
                     </form>
                 </div>
             </div>
+            
+            <h1>SOS Reports</h1>
+            <p th:if="${#lists.isEmpty(sosReports)}">There are no open SOS reports.</p>
+            <div class="reports">
+                <div class="report" th:each="sosReport : ${sosReports}">
+                    <span th:text="'Reporter: ' + ${sosReport.reporter.username}">Reporter</span>
+                    <span th:text="${sosReport.aboutReply ? 'Reported: a reply by ' + sosReport.reply.author.username : 'Reported: an SOS by ' + sosReport.post.author.username}">Reported</span>
+                    <span th:text="'SOS: ' + ${sosReport.post.title}">SOS title</span>
+                    <span th:if="${sosReport.aboutReply}" th:text="'Reply: ' + ${sosReport.reply.text}">Reply text</span>
+                    <span th:text="'Reason: ' + ${sosReportReasons[sosReport.reason]}">Reason</span>
+                    <span th:unless="${#strings.isEmpty(sosReport.description)}" th:text="'Note: ' + ${sosReport.description}">Note</span>
+                    <span th:text="'Reported on ' + ${sosReport.createdAtLabel}">Date</span>
+                    <a th:unless="${sosReport.post.removed}" th:href="@{/sos/{id}(id=${sosReport.post.id})}">Open SOS</a>
+                    <form th:action="@{/report/sos/{id}/remove(id=${sosReport.id})}" method="post">
+                        <button type="submit" th:text="${sosReport.aboutReply ? 'Remove reply' : 'Remove SOS'}">Remove</button>
+                    </form>
+                    <form th:action="@{/report/sos/{id}/dismiss(id=${sosReport.id})}" method="post">
+                        <button type="submit">Dismiss</button>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 </body>

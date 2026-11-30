@@ -39,6 +39,19 @@
                     <a th:href="@{/profile/{id}(id=${post.author.id})}" th:text="${post.author.username}">player</a>
                     · <span th:text="${post.createdAtLabel}">Nov 25, 2026</span>
                 </p>
+                <details class="sos-report" th:if="${user != null and user.id != post.author.id}">
+                    <summary>Report</summary>
+                    <form class="sos-report-form" th:action="@{/sos/{id}/report(id=${post.id})}" method="post">
+                        <label th:for="'report-reason-post'">Why are you reporting this SOS?</label>
+                        <select th:id="'report-reason-post'" name="reason" required>
+                            <option value="">Choose a reason</option>
+                            <option th:each="entry : ${reportReasons}" th:value="${entry.key}" th:text="${entry.value}">Spam</option>
+                        </select>
+                        <label th:for="'report-note-post'">Note <span class="optional">(optional)</span></label>
+                        <textarea th:id="'report-note-post'" name="description" maxlength="255" rows="3"></textarea>
+                        <button type="submit">Send report</button>
+                    </form>
+                </details>
             </article>
 
             <section class="sos-replies" aria-labelledby="replies-title">
@@ -66,6 +79,19 @@
                                     <button type="submit" class="sos-helpful-button">Mark as helpful</button>
                                 </form>
                             </div>
+                            <details class="sos-report" th:if="${user != null and user.id != reply.author.id}">
+                                <summary>Report</summary>
+                                <form class="sos-report-form" th:action="@{/sos/{id}/replies/{replyId}/report(id=${post.id},replyId=${reply.id})}" method="post">
+                                    <label th:for="'report-reason-' + ${reply.id}">Why are you reporting this reply?</label>
+                                    <select th:id="'report-reason-' + ${reply.id}" name="reason" required>
+                                        <option value="">Choose a reason</option>
+                                        <option th:each="entry : ${reportReasons}" th:value="${entry.key}" th:text="${entry.value}">Spam</option>
+                                    </select>
+                                    <label th:for="'report-note-' + ${reply.id}">Note <span class="optional">(optional)</span></label>
+                                    <textarea th:id="'report-note-' + ${reply.id}" name="description" maxlength="255" rows="3"></textarea>
+                                    <button type="submit">Send report</button>
+                                </form>
+                            </details>
                         </article>
                     </li>
                 </ul>

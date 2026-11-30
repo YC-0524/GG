@@ -16,6 +16,8 @@ import com.group17.game.Models.SosPost;
 import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SosReply;
 import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosReport;
+import com.group17.game.Models.SosReportRepository;
 import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SosType;
 import com.group17.game.Models.User;
@@ -39,16 +41,19 @@ public class SosController {
     private final AvailableGameCatalog availableGameCatalog;
     private final GameEntryRepository gameEntryRepository;
     private final SosReplyRepository sosReplyRepository;
+    private final SosReportRepository sosReportRepository;
 
     public SosController(
             SosPostRepository sosPostRepository,
             AvailableGameCatalog availableGameCatalog,
             GameEntryRepository gameEntryRepository,
-            SosReplyRepository sosReplyRepository) {
+            SosReplyRepository sosReplyRepository,
+            SosReportRepository sosReportRepository) {
         this.sosPostRepository = sosPostRepository;
         this.availableGameCatalog = availableGameCatalog;
         this.gameEntryRepository = gameEntryRepository;
         this.sosReplyRepository = sosReplyRepository;
+        this.sosReportRepository = sosReportRepository;
     }
 
     // Shows every SOS, newest first, with optional filters
@@ -66,6 +71,7 @@ public class SosController {
         Set<String> myGames = myGameNames(user);
 
         List<SosPost> posts = new ArrayList<>(sosPostRepository.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .filter(post -> !post.isRemoved())
                 .filter(post -> gameFilter == null || post.getGameName().equalsIgnoreCase(gameFilter))
                 .filter(post -> typeFilter == null || post.getType() == typeFilter)
                 .filter(post -> tagFilter == null || post.getHashtags().contains(tagFilter))
@@ -160,11 +166,17 @@ public class SosController {
             return "redirect:/sos";
         }
 
+        if (post.isRemoved()) {
+            redirect.addFlashAttribute("error", "That SOS was removed by a moderator.");
+            return "redirect:/sos";
+        }
+
         model.addAttribute("user", user);
         model.addAttribute("post", post);
         boolean isAuthor = user != null && Objects.equals(post.getAuthor().getId(), user.getId());
-        model.addAttribute("replies", sosReplyRepository.findByPostIdOrderByHelpfulDescCreatedAtAscIdAsc(post.getId()));
+        model.addAttribute("replies", sosReplyRepository.findByPostIdAndRemovedFalseOrderByHelpfulDescCreatedAtAscIdAsc(post.getId()));
         model.addAttribute("canMarkHelpful", isAuthor && post.getStatus() != SosStatus.SOLVED);
+        model.addAttribute("reportReasons", SosPolicy.REPORT_REASONS);
         return "sosPost";
     }
 
@@ -180,7 +192,7 @@ public class SosController {
         }
 
         SosPost post = sosPostRepository.findById(id).orElse(null);
-        if (post == null) {
+        if (post == null || post.isRemoved()) {
             return postNotFound(redirect);
         }
 
@@ -214,7 +226,7 @@ public class SosController {
         }
 
         SosPost post = sosPostRepository.findWithLockById(id).orElse(null);
-        if (post == null) {
+        if (post == null || post.isRemoved()) {
             return postNotFound(redirect);
         }
 
@@ -226,7 +238,7 @@ public class SosController {
         String backToPost = "redirect:/sos/" + post.getId();
         SosReply reply = sosReplyRepository.findById(replyId).orElse(null);
 
-        if (reply == null || !Objects.equals(reply.getPost().getId(), post.getId())) {
+        if (reply == null || reply.isRemoved() || !Objects.equals(reply.getPost().getId(), post.getId())) {
             redirect.addFlashAttribute("error", "That reply could not be found.");
             return backToPost;
         }
@@ -247,6 +259,90 @@ public class SosController {
 
         redirect.addFlashAttribute("success", "Marked as helpful. Your SOS is now solved.");
         return backToPost;
+    }
+
+    @PostMapping("/{id}/report")
+    public String reportPost(
+            @PathVariable Long id,
+            @RequestParam(required = false) String reason,
+            @RequestParam(required = false) String description,
+            @CurrentUser User user,
+            RedirectAttributes redirect) {
+
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+
+        SosPost post = sosPostRepository.findById(id).orElse(null);
+        if (post == null || post.isRemoved()) {
+            return postNotFound(redirect);
+        }
+
+        String backToPost = "redirect:/sos/" + post.getId();
+        if (Objects.equals(post.getAuthor().getId(), user.getId())) {
+            redirect.addFlashAttribute("error", "You can't report your own SOS.");
+            return backToPost;
+        }
+        if (sosReportRepository.existsByReporterIdAndPostIdAndReplyIsNull(user.getId(), post.getId())) {
+            redirect.addFlashAttribute("error", "You already reported this SOS.");
+            return backToPost;
+        }
+
+        return saveReport(user, post, null, reason, description, redirect);
+    }
+
+    // Any player can also report a reply
+    @PostMapping("/{id}/replies/{replyId}/report")
+    public String reportReply(
+            @PathVariable Long id,
+            @PathVariable Long replyId,
+            @RequestParam(required = false) String reason,
+            @RequestParam(required = false) String description,
+            @CurrentUser User user,
+            RedirectAttributes redirect) {
+
+        if (user == null) {
+            return "redirect:/auth/login";
+        }
+
+        SosPost post = sosPostRepository.findById(id).orElse(null);
+        if (post == null || post.isRemoved()) {
+            return postNotFound(redirect);
+        }
+
+        String backToPost = "redirect:/sos/" + post.getId();
+        SosReply reply = sosReplyRepository.findById(replyId).orElse(null);
+        if (reply == null || reply.isRemoved() || !Objects.equals(reply.getPost().getId(), post.getId())) {
+            redirect.addFlashAttribute("error", "That reply could not be found.");
+            return backToPost;
+        }
+        if (Objects.equals(reply.getAuthor().getId(), user.getId())) {
+            redirect.addFlashAttribute("error", "You can't report your own reply.");
+            return backToPost;
+        }
+        if (sosReportRepository.existsByReporterIdAndReplyId(user.getId(), reply.getId())) {
+            redirect.addFlashAttribute("error", "You already reported this reply.");
+            return backToPost;
+        }
+
+        return saveReport(user, post, reply, reason, description, redirect);
+    }
+
+    // reply is null when the post itself is reported
+    private String saveReport(User user, SosPost post, SosReply reply, String reason, String description,
+            RedirectAttributes redirect) {
+        String cleanDescription = description == null ? "" : description.replace("\r\n", "\n").strip();
+
+        Optional<String> problem = SosPolicy.validateReport(reason, cleanDescription);
+        if (problem.isPresent()) {
+            redirect.addFlashAttribute("error", problem.get());
+            return "redirect:/sos/" + post.getId();
+        }
+
+        sosReportRepository.save(new SosReport(user, post, reply, reason, cleanDescription));
+
+        redirect.addFlashAttribute("success", "Thanks. A moderator will review your report.");
+        return "redirect:/sos/" + post.getId();
     }
 
     // helper functions

@@ -304,7 +304,7 @@ public class ProfileController {
             return "redirect:/dashboard";
         }
 
-        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrue(userID));
+        model.addAttribute("helpfulAnswers", sosReplyRepository.countByAuthorIdAndHelpfulTrueAndRemovedFalse(userID));
         profile.setPasswordHash("");
         profile.setEmail("");
         model.addAttribute("profile", profile);

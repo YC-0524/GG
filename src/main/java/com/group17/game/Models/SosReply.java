@@ -36,6 +36,9 @@ public class SosReply {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(nullable = false, columnDefinition = "boolean not null default false")
+    private boolean removed = false;
+
     protected SosReply() {}
 
     public SosReply(SosPost post, User author, String text) {
@@ -70,6 +73,14 @@ public class SosReply {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isRemoved() {
+        return removed;
+    }
+
+    public void setRemoved(boolean removed) {
+        this.removed = removed;
     }
 
     public String getCreatedAtLabel() {

@@ -14,21 +14,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.group17.game.Models.CurrentUser;
+import com.group17.game.Models.SosReportRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserReport;
 import com.group17.game.Models.UserReportRepository;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
+import com.group17.game.Utilities.SosPolicy;
 
 @Controller
 @RequestMapping("/report")
 public class ReportController {
     private final UserRepository userRepository;
     private final UserReportRepository reportRepository;
+    private final SosReportRepository sosReportRepository;
 
-    public ReportController(UserRepository userRepository, UserReportRepository reportRepository) {
+    public ReportController(UserRepository userRepository, UserReportRepository reportRepository, SosReportRepository sosReportRepository) {
         this.userRepository = userRepository;
         this.reportRepository = reportRepository;
+        this.sosReportRepository = sosReportRepository;
     }
 
     boolean isValidReason(String reason) {
@@ -89,6 +93,8 @@ public class ReportController {
         List<UserReport> unresolvedReports = reportRepository.findUnresolvedWithUsers();
         model.addAttribute("user", user);
         model.addAttribute("reports", unresolvedReports);
+        model.addAttribute("sosReports", sosReportRepository.findByResolvedAtIsNullOrderByCreatedAtDesc());
+        model.addAttribute("sosReportReasons", SosPolicy.REPORT_REASONS);
 
         return "reports";
     }
@@ -118,6 +124,6 @@ public class ReportController {
 
         reportRepository.save(report);
 
-        return "reports";
+        return "redirect:/report/review";
     }
 }
