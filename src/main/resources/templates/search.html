@@ -54,10 +54,23 @@
                         </section>
 
                         <div class="game-search-empty" id="game-search-empty" hidden>
-                            <span>No games found</span>
+                            <span>Not in our game list yet</span>
                             <a class="button-link" id="game-request-link" href="/game-requests/new?from=search">Request this game</a>
                             <span id="pending-request-note" hidden>Already requested, waiting for a moderator</span>
                         </div>
+
+                        <!-- More games from RAWG, filled in by gameSearch.js while the player types (US 34) -->
+                        <section class="game-group rawg-group" id="rawg-group" aria-labelledby="rawg-group-title"
+                            aria-live="polite" hidden>
+                            <h3 id="rawg-group-title">More games</h3>
+                            <p class="rawg-status" id="rawg-status" hidden></p>
+                            <ul id="rawg-results"></ul>
+                            <div class="rawg-group-footer">
+                                <a id="game-rawg-link" href="/search">See all results</a>
+                                <a class="rawg-credit" href="https://rawg.io" target="_blank"
+                                    rel="noopener noreferrer">Data from RAWG</a>
+                            </div>
+                        </section>
                     </div>
                 </form>
                 <a class="button-link" id="game-request-shortcut"

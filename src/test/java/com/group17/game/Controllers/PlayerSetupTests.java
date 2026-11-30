@@ -90,7 +90,7 @@ class PlayerSetupTests {
         tags.save(new ProfileTag(user.getId(), "FPS", ProfileTagType.GENRE));
         mvc.perform(get("/player-setup").with(login(user))).andExpect(status().isOk())
                 .andExpect(content().string(not(matchesPattern("(?s).*<input[^>]*name=\"hideAge\"[^>]*checked[^>]*>.*"))));
-        mvc.perform(post("/player-setup").with(login(user)).with(csrf()).param("birthDate", birthday(7))
+        mvc.perform(post("/player-setup").with(login(user)).with(csrf()).param("birthDate", birthday(13))
                         .param("_hideAge", "on").param("region", "ASIA").param("mic", "Mic")
                         .param("schedule", "Early Bird", "Evening"))
                 .andExpect(redirectedUrl("/dashboard"));
@@ -101,18 +101,18 @@ class PlayerSetupTests {
         mvc.perform(get("/player-setup").param("edit", "true").with(login(user)))
                 .andExpect(content().string(containsString("Save changes")))
                 .andExpect(content().string(not(containsString("profileConsent"))))
-                .andExpect(content().string(containsString("value=\"" + birthday(7) + "\"")));
+                .andExpect(content().string(containsString("value=\"" + birthday(13) + "\"")));
         User other = player("Other");
         other.updateAge(17, true);
         users.save(other);
-        mvc.perform(get("/dashboard").with(login(other)).param("minAge", "7").param("maxAge", "7")
+        mvc.perform(get("/dashboard").with(login(other)).param("minAge", "13").param("maxAge", "13")
                         .param("region", "ASIA").param("mic", "Mic").param("playTime", "Morning"))
                 .andExpect(model().attribute("players", hasItem(hasProperty("id", is(user.getId())))));
         mvc.perform(get("/profile/" + user.getId()).with(login(other)))
-                .andExpect(content().string(containsString("Age: 7")))
-                .andExpect(content().string(not(containsString(birthday(7)))))
+                .andExpect(content().string(containsString("Age: 13")))
+                .andExpect(content().string(not(containsString(birthday(13)))))
                 .andExpect(content().string(not(containsString("Edit player profile"))));
-        mvc.perform(post("/player-setup").with(login(user)).with(csrf()).param("birthDate", birthday(8))
+        mvc.perform(post("/player-setup").with(login(user)).with(csrf()).param("birthDate", birthday(14))
                         .param("edit", "true").param("hideAge", "true").param("mic", "No Mic"))
                 .andExpect(redirectedUrl("/profile/me"));
         user = users.findById(user.getId()).orElseThrow();
@@ -120,7 +120,7 @@ class PlayerSetupTests {
         mvc.perform(get("/player-setup").param("edit", "true").with(login(user)))
                 .andExpect(content().string(matchesPattern("(?s).*<input[^>]*name=\"hideAge\"[^>]*checked[^>]*>.*")));
         mvc.perform(get("/profile/" + user.getId()).with(login(user)))
-                .andExpect(content().string(not(containsString("Age: 8"))));
+                .andExpect(content().string(not(containsString("Age: 14"))));
         mvc.perform(get("/dashboard").with(login(user)))
                 .andExpect(model().attribute("players", hasItem(hasProperty("id", is(other.getId())))));
         mvc.perform(post("/dashboard/players/" + user.getId() + "/like").with(login(other)).with(csrf()))
@@ -132,7 +132,7 @@ class PlayerSetupTests {
         assertEquals(List.of("FPS", "No Mic"), tags.findAllByUserId(user.getId()).stream()
                 .map(ProfileTag::getTag).sorted().toList());
         mvc.perform(get("/profile/" + user.getId()).with(login(other)))
-                .andExpect(content().string(not(containsString("Age: 8"))));
+                .andExpect(content().string(not(containsString("Age: 14"))));
     }
 
     @Test
@@ -153,14 +153,14 @@ class PlayerSetupTests {
         mvc.perform(get("/dashboard").with(login(viewer)))
                 .andExpect(model().attribute("players", hasItem(hasProperty("id", is(adult.getId())))))
                 .andExpect(model().attribute("players", not(hasItem(hasProperty("id", is(minor.getId()))))));
-        mvc.perform(get("/dashboard").with(login(viewer)).param("minAge", "18"))
-                .andExpect(model().attribute("players", hasItem(hasProperty("id", is(adult.getId())))));
+        mvc.perform(get("/dashboard").with(login(viewer)).param("minAge", "18").param("maxAge", "18"))
+                .andExpect(model().attribute("players", not(hasItem(hasProperty("id", is(adult.getId()))))));
     }
 
     @Test
     void invalidInputDoesNotPartiallySave() throws Exception {
         User user = player("Invalid");
-        for (String date : List.of(LocalDate.now().minusYears(7).plusDays(1).toString(), birthday(121), "invalid", "")) {
+        for (String date : List.of(LocalDate.now().minusYears(13).plusDays(1).toString(), birthday(121), "invalid", "")) {
             mvc.perform(post("/player-setup").with(login(user)).with(csrf()).param("birthDate", date))
                     .andExpect(model().attributeHasFieldErrors("settings", "birthDate"));
         }

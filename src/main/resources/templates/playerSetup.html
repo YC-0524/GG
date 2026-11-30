@@ -15,7 +15,7 @@
         <h1 th:text="${edit} ? 'Edit your player profile' : 'Set up your player profile'"></h1>
         <p>Tell other players a little about how you play.</p>
         <div th:if="${#fields.hasAnyErrors()}" class="error-message" role="alert">
-            <span th:if="${#fields.hasErrors('birthDate')}">Enter a valid date of birth. You must be between 7 and 120 years old.</span>
+            <span th:if="${#fields.hasErrors('birthDate')}">Enter a valid date of birth. You must be between 13 and 120 years old.</span>
             <span th:if="${#fields.hasErrors('region')}">Choose a listed region.</span>
             <span th:if="${#fields.hasErrors('mic')}" th:errors="*{mic}"></span>
             <span th:if="${#fields.hasErrors('schedule')}" th:errors="*{schedule}"></span>

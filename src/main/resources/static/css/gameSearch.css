@@ -145,6 +145,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
+    gap: 0.5rem;
     margin: 0;
     padding: 0.75rem;
     color: var(--muted-text);
@@ -166,4 +167,134 @@
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+}
+
+/* Games from RAWG on the "Game not found" page (US 34) */
+.rawg-results-section h3 {
+    margin: 1.5rem 0 0.75rem;
+}
+
+.rawg-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rawg-result {
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    background: var(--panel-background);
+}
+
+.rawg-result img {
+    display: block;
+    width: 100%;
+    height: 7rem;
+    object-fit: cover;
+}
+
+.rawg-result-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.75rem;
+}
+
+.rawg-result-info h4 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.rawg-result-genres {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--muted-text);
+}
+
+.rawg-credit {
+    margin: 1.5rem 0 0;
+    font-size: 0.85rem;
+}
+
+/* More games from RAWG in the search dropdown (US 34) */
+.rawg-group {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.rawg-status {
+    margin: 0.25rem 0.75rem;
+    font-size: 0.85rem;
+    color: var(--muted-text);
+}
+
+.rawg-option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    color: inherit;
+}
+
+.rawg-option::after {
+    content: none;
+}
+
+.rawg-cover {
+    flex: 0 0 56px;
+    width: 56px;
+    height: 36px;
+    overflow: hidden;
+    border-radius: 6px;
+    background: var(--border-color);
+}
+
+.rawg-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.rawg-option-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.rawg-option-name,
+.rawg-option-genres {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.rawg-option-genres {
+    font-size: 0.8rem;
+    color: var(--muted-text);
+}
+
+.rawg-option-action {
+    flex: 0 0 auto;
+    font-size: 0.8rem;
+    color: var(--accent-color);
+}
+
+.rawg-option.is-pending .rawg-option-action {
+    color: var(--muted-text);
+}
+
+.rawg-group-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0.25rem 0.75rem 0.25rem;
+    font-size: 0.8rem;
 }

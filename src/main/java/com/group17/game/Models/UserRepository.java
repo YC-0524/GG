@@ -15,18 +15,31 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.id = :id")
     java.util.Optional<User> findForLike(@Param("id") Long id);
 
+    @Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update User u set u.matchPreferences = :preferences where u.id = :userId")
+    void saveMatchPreferences(@Param("userId") long userId, @Param("preferences") String preferences);
+
     User findByEmail(String email);
+    User findByEmailIgnoreCase(String email);
 
     User findByUsername(String username);
+
     boolean existsByUsernameIgnoreCaseAndIdNot(String username, long id);
 
     @Query("select new com.group17.game.DTOs.PlayerCard(u.id, u.username, u.avatar, u.activityStatus) "
             + "from User u where u.id <> :userId "
             + "and ((u.birthDate between :earliest and :latest) or (u.birthDate is null and u.ageRange in :ageRanges "
             + "and (:filterAge = false or u.age between :minAge and :maxAge))) "
+            + "and (:filterAge = false or u.agePublic = true) "
             + "and (:anyRegion = true or u.region in :regions) "
             + "and not exists (select l.id from PlayerLike l "
-            + "where l.sender.id = :userId and l.target.id = u.id) order by u.id")
+            + "where l.sender.id = :userId and l.target.id = u.id) "
+            + "and not exists (select 1 from User me join me.blockedUsers b "
+            + "where me.id = :userId and b = u.id) "
+            + "and not exists (select 1 from User them join them.blockedUsers b2 "
+            + "where them.id = u.id and b2 = :userId) "
+            + "order by u.id")
     List<PlayerCard> findPlayerCardsExcluding(@Param("userId") Long userId,
             @Param("ageRanges") List<AgeRange> ageRanges, @Param("regions") List<Region> regions,
             @Param("anyRegion") boolean anyRegion, @Param("filterAge") boolean filterAge,

@@ -59,9 +59,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         passButton.disabled = availableCount() < 2;
         likeButton.disabled = availableCount() === 0;
+        document.getElementById("empty-clear-preferences").hidden = availableCount() !== 0;
         if (cards.length > 0) {
             status.textContent = availableCount() === 0
-                ? "No more players to recommend right now."
+                ? "No players match your preferences"
                 : "";
         }
     }
@@ -99,6 +100,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } finally {
             savingLike = false;
             likeButton.disabled = availableCount() === 0;
+        document.getElementById("empty-clear-preferences").hidden = availableCount() !== 0;
             passButton.disabled = availableCount() < 2;
             likeButton.removeAttribute("aria-busy");
         }
