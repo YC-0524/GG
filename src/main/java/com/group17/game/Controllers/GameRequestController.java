@@ -1,5 +1,7 @@
 package com.group17.game.Controllers;
 
+import java.util.List;
+
 import com.group17.game.Models.CatalogGame;
 import com.group17.game.Models.CatalogGameRepository;
 import com.group17.game.Models.CurrentUser;
@@ -10,6 +12,7 @@ import com.group17.game.Models.User;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Utilities.AccessService;
 import com.group17.game.Utilities.GameCatalog;
+import com.group17.game.Utilities.RawgService;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -27,14 +30,17 @@ public class GameRequestController {
     private final GameRequestRepository gameRequestRepository;
     private final CatalogGameRepository catalogGameRepository;
     private final AccessService accessService;
+    private final RawgService rawgService;
 
     public GameRequestController(
             GameRequestRepository gameRequestRepository,
             CatalogGameRepository catalogGameRepository,
-            AccessService accessService) {
+            AccessService accessService,
+            RawgService rawgService) {
         this.gameRequestRepository = gameRequestRepository;
         this.catalogGameRepository = catalogGameRepository;
         this.accessService = accessService;
+        this.rawgService = rawgService;
     }
 
     // Shows the form for requesting a missing game.
@@ -50,6 +56,13 @@ public class GameRequestController {
         model.addAttribute("user", user);
 
         return "gameRequest";
+    }
+
+    // Matching RAWG titles, shown as the player types on the request form.
+    @GetMapping("/suggestions")
+    @ResponseBody
+    public List<String> suggestions(@RequestParam(name = "q", defaultValue = "") String query) {
+        return rawgService.suggestNames(query);
     }
 
     // Submits a new game request.
@@ -110,6 +123,9 @@ public class GameRequestController {
                 user.getId(),
                 user.getUsername()
         );
+
+        // Flag requests RAWG has never heard of, so moderators can spot them.
+        request.setNotFoundInRawg(!rawgService.hasMatch(gameName));
 
         gameRequestRepository.save(request);
 

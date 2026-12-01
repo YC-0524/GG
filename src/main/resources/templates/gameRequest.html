@@ -31,7 +31,9 @@
                 <div class="field">
                     <label for="gameName">Game name</label>
                     <input type="text" id="gameName" name="gameName"
-                           th:value="${gameName}" maxlength="100" required>
+                           th:value="${gameName}" maxlength="100"
+                           list="game-suggestions" autocomplete="off" required>
+                    <datalist id="game-suggestions"></datalist>
                 </div>
 
                 <div class="field">
@@ -100,6 +102,38 @@
 
             gameMode.addEventListener("change", updatePlayerFields);
             updatePlayerFields();
+
+            // Suggest matching RAWG titles as the player types.
+            const gameName = document.getElementById("gameName");
+            const suggestions = document.getElementById("game-suggestions");
+            let timer = null;
+
+            gameName.addEventListener("input", () => {
+                clearTimeout(timer);
+                const query = gameName.value.trim();
+
+                if (query.length < 2) {
+                    suggestions.replaceChildren();
+                    return;
+                }
+
+                timer = setTimeout(async () => {
+                    try {
+                        const response = await fetch(
+                            "/game-requests/suggestions?q=" + encodeURIComponent(query));
+                        if (!response.ok) return;
+
+                        const names = await response.json();
+                        suggestions.replaceChildren(...names.map(name => {
+                            const option = document.createElement("option");
+                            option.value = name;
+                            return option;
+                        }));
+                    } catch (e) {
+                        // Suggestions are optional; the form still works without them.
+                    }
+                }, 300);
+            });
         });
     </script>
 </body>

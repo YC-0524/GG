@@ -1,4 +1,3 @@
-
 package com.group17.game.Models;
 
 import java.time.Instant;
@@ -41,6 +40,9 @@ public class GameRequest {
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
+
+    // True when RAWG had no title matching this request. Null on older rows.
+    private Boolean notFoundInRawg;
 
     protected GameRequest() {}
 
@@ -104,5 +106,12 @@ public class GameRequest {
     public Instant getCreatedAt() {
         return createdAt;
     }
-}
 
+    public boolean isNotFoundInRawg() {
+        return Boolean.TRUE.equals(notFoundInRawg);
+    }
+
+    public void setNotFoundInRawg(boolean notFoundInRawg) {
+        this.notFoundInRawg = notFoundInRawg;
+    }
+}
