@@ -23,7 +23,7 @@ public class SecurityConfig {
 
         http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/games", "/games/**", "/player-setup").authenticated()
+                        .requestMatchers("/games", "/games/**", "/player-setup", "/game-requests/**").authenticated()
                         .requestMatchers("/auth/**", "/profile/**").permitAll()
                         .requestMatchers("/me", "/profile/me", "/profile/me/status").authenticated()
                         .anyRequest().permitAll())
