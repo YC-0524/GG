@@ -28,6 +28,7 @@ import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.AccessService;
+import com.group17.game.Utilities.GroupChatService;
 import com.group17.game.Utilities.MatchService;
 
 @Controller
@@ -44,10 +45,12 @@ public class AdminController {
     private final UserReportRepository reportRepository;
     private final SosReplyRepository sosReplyRepository;
     private final SosReportRepository sosReportRepository;
+    private final GroupChatService groupChatService;
 
     public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, SosReportRepository sosReportRepository,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository, UserReportRepository reportRepository) {
+        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository, UserReportRepository reportRepository,
+        GroupChatService groupChatService) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
         this.access = access;
@@ -59,6 +62,7 @@ public class AdminController {
         this.reportRepository = reportRepository;
         this.sosReplyRepository = sosReplyRepository;
         this.sosReportRepository = sosReportRepository;
+        this.groupChatService = groupChatService;
     }
 
     // suspends user
@@ -141,6 +145,8 @@ public class AdminController {
         playerLikeRepository.deleteByTargetId(id);
         // their matches and chat messages (Epic D)
         matchService.deleteAllForUser(id);
+        // their group chats (US 49)
+        groupChatService.deleteAllForUser(id);
         gameEntryRepository.deleteByUserId(id);
 
         // US 53: a post whose helpful answer is being deleted goes back to Open

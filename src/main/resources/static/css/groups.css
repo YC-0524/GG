@@ -1,0 +1,74 @@
+.group-count {
+    margin-left: 0.5rem;
+    font-size: 0.8rem;
+    opacity: 0.7;
+}
+
+.group-create {
+    margin-top: 2rem;
+}
+
+.group-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 32rem;
+}
+
+.group-picks {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+}
+
+.group-pick {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+}
+
+.group-pick input:disabled + .match-avatar,
+.group-pick input:disabled ~ span {
+    opacity: 0.5;
+}
+
+.group-members-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.group-members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.group-members li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.group-tag {
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    opacity: 0.8;
+}
+
+.group-sender {
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.75rem;
+    opacity: 0.75;
+}

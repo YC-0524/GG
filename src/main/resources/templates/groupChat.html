@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${group.name()} + ' | GAME GANG'">Group chat | GAME GANG</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/matches.css">
+    <link rel="stylesheet" href="/css/groups.css">
+    <script src="/js/groups.js" defer></script>
+    <script src="/js/groupChat.js" defer></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='matches')}"></nav>
+        <main class="chat-page" id="chat" th:attr="data-group-id=${group.groupId()}">
+            <header class="chat-header">
+                <a href="/groups" class="chat-back">← Groups</a>
+                <h1 id="group-name" th:text="${group.name()}">Squad</h1>
+                <form th:action="@{/groups/{id}/leave(id=${group.groupId()})}" method="post" class="leave-form"
+                    th:attr="data-group-name=${group.name()}">
+                    <button type="submit" class="unmatch-button">Leave</button>
+                </form>
+            </header>
+
+            <section class="group-members-box" aria-label="Members">
+                <ul class="group-members">
+                    <li th:each="member : ${group.members()}">
+                        <span class="match-avatar" aria-hidden="true">
+                            <span th:text="${member.initial()}">P</span>
+                            <img th:if="${member.avatar() != null}" th:src="${member.avatar()}" alt=""
+                                referrerpolicy="no-referrer">
+                        </span>
+                        <span th:text="${member.username()}">Player</span>
+                        <span class="group-tag" th:if="${member.isCreator()}">creator</span>
+                        <span class="group-tag" th:if="${member.isMe()}">you</span>
+                    </li>
+                </ul>
+
+                <!-- only the creator can add people, and only from their own matches (US 49) -->
+                <form th:if="${group.isCreator() and !#lists.isEmpty(group.addOptions())}"
+                    th:action="@{/groups/{id}/members(id=${group.groupId()})}" method="post"
+                    class="group-form group-picker" th:attr="data-max=${5 - #lists.size(group.members())}">
+                    <fieldset class="group-picks">
+                        <legend>Add people from your matches</legend>
+                        <label class="group-pick" th:each="option : ${group.addOptions()}">
+                            <input type="checkbox" name="members" th:value="${option.userId()}">
+                            <span class="match-avatar" aria-hidden="true">
+                                <span th:text="${option.initial()}">P</span>
+                                <img th:if="${option.avatar() != null}" th:src="${option.avatar()}" alt=""
+                                    referrerpolicy="no-referrer">
+                            </span>
+                            <span th:text="${option.username()}">Player</span>
+                        </label>
+                    </fieldset>
+                    <button type="submit">Add</button>
+                </form>
+            </section>
+
+            <ol class="chat-messages" id="chat-messages" aria-label="Messages" aria-live="polite">
+                <li th:each="message : ${group.messages()}" class="chat-message"
+                    th:classappend="${message.mine()} ? 'mine' : 'theirs'" th:attr="data-message-id=${message.id()}">
+                    <span class="group-sender" th:unless="${message.mine()}" th:text="${message.senderName()}">Player</span>
+                    <span class="visually-hidden" th:text="${message.mine()} ? 'You:' : ${message.senderName()} + ':'"></span>
+                    <p class="chat-bubble" th:text="${message.body()}">Hello!</p>
+                    <time th:datetime="${message.sentAtIso()}" th:text="${message.sentAt()}">Nov 25, 3:04 PM</time>
+                </li>
+            </ol>
+            <p class="chat-empty" id="chat-empty" th:hidden="${!#lists.isEmpty(group.messages())}">
+                No messages yet. Say hi and plan a game!
+            </p>
+
+            <p class="error-message" role="alert" th:if="${param.error != null}" th:text="${param.error}"></p>
+            <p class="error-message" role="alert" id="chat-closed" hidden>
+                You're no longer in this group. <a href="/groups">Back to groups</a>
+            </p>
+
+            <form th:action="@{/groups/{id}/messages(id=${group.groupId()})}" method="post" class="chat-form" id="chat-form">
+                <label for="chat-input" class="visually-hidden">Message</label>
+                <textarea id="chat-input" name="message" rows="2" th:attr="maxlength=${maxLength}"
+                    placeholder="Type a message…" aria-describedby="chat-count" required></textarea>
+                <div class="chat-form-footer">
+                    <span id="chat-count" class="chat-count" th:text="'0 / ' + ${maxLength}">0 / 500</span>
+                    <button type="submit">Send</button>
+                </div>
+            </form>
+        </main>
+    </div>
+</body>
+
+</html>
