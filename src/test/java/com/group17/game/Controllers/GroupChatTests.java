@@ -209,6 +209,76 @@ class GroupChatTests {
     }
 
     @Test
+    void nonMembersCannotLeaveOrAddOrSeeTheName() throws Exception {
+        User alice = register("gAlice19"), bob = register("gBob19"), carol = register("gCarol19");
+        User eve = register("gEve19"), dave = register("gDave19");
+        matchUp(alice, bob);
+        matchUp(alice, carol);
+        matchUp(eve, dave);
+        long groupId = createGroup(alice, "Secret squad", bob, carol);
+
+        String left = leave(eve, groupId);
+        assertTrue(left.startsWith("/groups?error="), left);
+        assertFalse(left.contains("Secret"), left);
+
+        // same answer as a group that doesn't exist, not "only the creator can add people"
+        String added = add(eve, groupId, dave);
+        assertTrue(added.startsWith("/groups?error="), added);
+        assertEquals(added, add(eve, groupId + 1000, dave));
+
+        assertEquals(3, memberCount(groupId));
+    }
+
+    @Test
+    void unmatchingRemovesTheInvitedPlayerFromTheCreatorsGroups() throws Exception {
+        User alice = register("gAlice16"), bob = register("gBob16"), carol = register("gCarol16");
+        User dave = register("gDave16");
+        matchUp(alice, bob);
+        matchUp(alice, carol);
+        matchUp(alice, dave);
+        long groupId = createGroup(alice, "Squad", bob, carol, dave);
+
+        unmatch(bob, alice); // the invited player unmatches
+        unmatch(alice, carol); // the creator unmatches
+
+        assertEquals(2, memberCount(groupId));
+        assertTrue(groupMembers.findByGroupChatIdAndUserId(groupId, bob.getId()).isEmpty());
+        assertTrue(groupMembers.findByGroupChatIdAndUserId(groupId, carol.getId()).isEmpty());
+        assertTrue(send(bob, groupId, "still here?").startsWith("/groups?error="));
+        assertEquals("/groups/" + groupId, send(dave, groupId, "hi"));
+    }
+
+    @Test
+    void unmatchingKeepsGroupsSomeoneElseStarted() throws Exception {
+        User alice = register("gAlice17"), bob = register("gBob17"), carol = register("gCarol17");
+        matchUp(carol, alice);
+        matchUp(carol, bob);
+        matchUp(alice, bob);
+        long groupId = createGroup(carol, "Carol's squad", alice, bob);
+
+        unmatch(alice, bob); // neither of them started the group
+
+        assertEquals(3, memberCount(groupId));
+    }
+
+    @Test
+    void blockingRemovesTheBlockedPlayerFromTheGroup() throws Exception {
+        User alice = register("gAlice18"), bob = register("gBob18"), carol = register("gCarol18");
+        matchUp(alice, bob);
+        matchUp(alice, carol);
+        long groupId = createGroup(alice, "Squad", bob, carol);
+
+        mockMvc.perform(post("/profile/" + bob.getId() + "/block").with(csrf()).with(loginAs(alice)))
+                .andExpect(status().is3xxRedirection());
+
+        assertEquals(2, memberCount(groupId));
+        assertTrue(groupMembers.findByGroupChatIdAndUserId(groupId, bob.getId()).isEmpty());
+        PlayerMatch ended = matches.findByUserAIdAndUserBId(Math.min(alice.getId(), bob.getId()),
+                Math.max(alice.getId(), bob.getId())).orElseThrow();
+        assertEquals(alice.getId(), ended.getEndedById()); // the blocker ended it
+    }
+
+    @Test
     void messagesCanBeUpTo500Characters() throws Exception {
         User alice = register("gAlice5"), bob = register("gBob5"), carol = register("gCarol5");
         matchUp(alice, bob);

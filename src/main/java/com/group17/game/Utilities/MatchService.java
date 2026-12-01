@@ -42,10 +42,13 @@ public class MatchService {
 
     private final PlayerMatchRepository matches;
     private final ChatMessageRepository messages;
+    private final GroupChatService groupChatService;
 
-    public MatchService(PlayerMatchRepository matches, ChatMessageRepository messages) {
+    public MatchService(PlayerMatchRepository matches, ChatMessageRepository messages,
+            GroupChatService groupChatService) {
         this.matches = matches;
         this.messages = messages;
+        this.groupChatService = groupChatService;
     }
 
     // Called once both players have liked each other. Returns no match if this pair
@@ -76,8 +79,11 @@ public class MatchService {
                 match -> match.otherId() == other.getId()).toList();
         for (MatchSummary summary : matches) {
             messages.deleteByPlayerMatchId(summary.matchId());
-            this.unmatch(summary.matchId(), other.getId());
+            // the player who blocked is the one ending the match
+            this.unmatch(summary.matchId(), user.getId());
         }
+        // also covers players who already unmatched but still share a group
+        groupChatService.removeAfterUnmatch(user.getId(), other.getId());
     }
 
     // The Matches list, most recent activity first
@@ -190,6 +196,8 @@ public class MatchService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (match.isActive()) {
             match.end(userId, Instant.now());
+            // the match is how they got into each other's groups, so that ends too (US 49)
+            groupChatService.removeAfterUnmatch(match.getUserA().getId(), match.getUserB().getId());
         }
         return match.other(userId).getUsername();
     }
