@@ -384,3 +384,10 @@ a {
 .forgot-link a {
     color: #d5bfff;
 }
+
+.signup-consent {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 1rem 0;
+}

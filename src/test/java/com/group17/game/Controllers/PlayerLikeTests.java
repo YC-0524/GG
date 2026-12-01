@@ -35,7 +35,7 @@ class PlayerLikeTests {
 
     private User register(String name) {
         User user = new User(name, name + "@example.com", "a".repeat(64));
-        user.setAgeRange(AgeRange.AGE_18_24);
+        user.updateAge(21, false);
         return users.saveAndFlush(user);
     }
 
@@ -97,12 +97,14 @@ class PlayerLikeTests {
         User sender = register("Sender"), target = register("LikedTarget"), other = register("OtherTarget");
         likes.saveAndFlush(new com.group17.game.Models.PlayerLike(sender, target));
         var recommendations = users.findPlayerCardsExcluding(sender.getId(), List.of(AgeRange.values()), List.of(Region.values()), true, false,
-                User.MINIMUM_AGE, User.MAXIMUM_AGE);
+                User.MINIMUM_AGE, User.MAXIMUM_AGE, java.time.LocalDate.now().minusYears(121).plusDays(1),
+                java.time.LocalDate.now().minusYears(User.MINIMUM_AGE));
         assertEquals(1, recommendations.size());
         assertEquals(other.getId(), recommendations.get(0).getId());
         // A like belongs to the sender: other users may still see this target.
         assertTrue(users.findPlayerCardsExcluding(other.getId(), List.of(AgeRange.values()), List.of(Region.values()), true, false,
-                User.MINIMUM_AGE, User.MAXIMUM_AGE).stream()
+                User.MINIMUM_AGE, User.MAXIMUM_AGE, java.time.LocalDate.now().minusYears(121).plusDays(1),
+                java.time.LocalDate.now().minusYears(User.MINIMUM_AGE)).stream()
                 .anyMatch(card -> card.getId().equals(target.getId())));
         mockMvc.perform(get("/dashboard").with(authentication(login(sender))))
                 .andExpect(status().isOk())

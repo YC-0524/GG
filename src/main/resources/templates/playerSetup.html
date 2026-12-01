@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Player profile | Game Gang</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/playerSetup.css">
+</head>
+<body>
+<main class="setup">
+    <div class="brand"><span class="brand-mark">GG</span><span class="brand-name">GAME GANG</span></div>
+    <form method="post" th:action="@{/player-setup}" th:object="${settings}">
+        <input type="hidden" name="edit" th:value="${edit}">
+        <h1 th:text="${edit} ? 'Edit your player profile' : 'Set up your player profile'"></h1>
+        <p>Tell other players a little about how you play.</p>
+        <div th:if="${#fields.hasAnyErrors()}" class="error-message" role="alert">
+            <span th:if="${#fields.hasErrors('birthDate')}">Enter a valid date of birth. You must be between 13 and 120 years old.</span>
+            <span th:if="${#fields.hasErrors('region')}">Choose a listed region.</span>
+            <span th:if="${#fields.hasErrors('mic')}" th:errors="*{mic}"></span>
+            <span th:if="${#fields.hasErrors('schedule')}" th:errors="*{schedule}"></span>
+        </div>
+        <div class="fields">
+            <label>Date of birth<input type="date" th:field="*{birthDate}" autocomplete="bday" required
+                th:min="${earliestBirthDate}" th:max="${latestBirthDate}"></label>
+            <label>Region<select th:field="*{region}">
+                <option value="">Not set</option>
+                <option th:each="r : ${regions}" th:value="${r}" th:text="${r.label}"></option>
+            </select></label>
+        </div>
+        <label><input type="checkbox" th:field="*{hideAge}"> Hide my age from other players</label>
+        <p>Your date of birth stays private. You can match with players in your age group whether you show your age or hide it.</p>
+        <fieldset>
+            <legend>Microphone</legend>
+            <div class="choices">
+                <label><input type="radio" th:field="*{mic}" value=""> Not set</label>
+                <label><input type="radio" th:field="*{mic}" value="Mic"> Mic</label>
+                <label><input type="radio" th:field="*{mic}" value="No Mic"> No mic</label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>Usual play time</legend>
+            <p>Select all that apply.</p>
+            <div class="choices">
+                <label><input type="checkbox" th:field="*{schedule}" value="Early Bird"> Morning</label>
+                <label><input type="checkbox" th:field="*{schedule}" value="Afternoon"> Afternoon</label>
+                <label><input type="checkbox" th:field="*{schedule}" value="Evening"> Evening</label>
+                <label><input type="checkbox" th:field="*{schedule}" value="Night Owl"> Late night</label>
+                <label><input type="checkbox" th:field="*{schedule}" value="Whenever"> Whenever</label>
+            </div>
+        </fieldset>
+        <button type="submit" th:text="${edit} ? 'Save changes' : 'Save and continue'"></button>
+        <a th:if="${edit}" href="/profile/me">Cancel</a>
+    </form>
+</main>
+</body>
+</html>

@@ -1,6 +1,7 @@
 package com.group17.game.Controllers;
 
 import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.util.UriComponentsBuilder;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -70,11 +74,45 @@ public class DashboardController {
         this.matchService = matchService;
     }
 
+    @PostMapping("/preferences")
+    public String savePreferences(Authentication authentication, Model model, @CurrentUser User user,
+            HttpServletRequest request,
+            @RequestParam(name = "genre", defaultValue = "") List<String> genres,
+            @RequestParam(name = "minAge", required = false) Integer minAge,
+            @RequestParam(name = "maxAge", required = false) Integer maxAge,
+            @RequestParam(name = "region", defaultValue = "") List<String> regions,
+            @RequestParam(name = "playTime", defaultValue = "") List<String> playTimes,
+            @RequestParam(name = "mic", defaultValue = "") List<String> micOptions) {
+        String view = showDashboardPage(authentication, model, user, request,
+                genres, minAge, maxAge, regions, playTimes, micOptions);
+        if (!view.equals("dashboard") || Boolean.TRUE.equals(model.getAttribute("invalidAgeBounds"))) {
+            return view;
+        }
+        var query = UriComponentsBuilder.newInstance().queryParam("preferences", "true");
+        for (String genre : selectedOptions(GENRES, genres)) query.queryParam("genre", genre);
+        for (Region region : REGIONS) {
+            if (regions.contains(region.name())) query.queryParam("region", region.name());
+        }
+        for (String time : selectedOptions(PLAY_TIMES, playTimes)) query.queryParam("playTime", time);
+        for (String mic : selectedOptions(MIC_OPTIONS, micOptions)) query.queryParam("mic", mic);
+        if (minAge != null) query.queryParam("minAge", minAge);
+        if (maxAge != null) query.queryParam("maxAge", maxAge);
+        userRepository.saveMatchPreferences(user.getId(), query.build().encode().toUriString());
+        return "redirect:/dashboard";
+    }
+
+    @PostMapping("/preferences/clear")
+    public String clearPreferences(@CurrentUser User user) {
+        userRepository.saveMatchPreferences(user.getId(), null);
+        return "redirect:/dashboard";
+    }
+
     @GetMapping("")
     public String showDashboardPage(
             Authentication authentication,
             Model model,
             @CurrentUser User user,
+            HttpServletRequest request,
             @RequestParam(name = "genre", defaultValue = "") List<String> genres,
             @RequestParam(name = "minAge", required = false) Integer minAge,
             @RequestParam(name = "maxAge", required = false) Integer maxAge,
@@ -85,6 +123,16 @@ public class DashboardController {
         if (authentication == null || !authentication.isAuthenticated()
                 || !(authentication.getPrincipal() instanceof Long userId)) {
             return "redirect:/auth/login";
+        }
+
+        if (user.getRole() == UserRole.USER && user.getAge() == null) {
+            return "redirect:/player-setup";
+        }
+
+        boolean hasFilterParameters = List.of("genre", "minAge", "maxAge", "region", "playTime", "mic", "preferences")
+                .stream().anyMatch(name -> request.getParameter(name) != null);
+        if (request.getMethod().equals("GET") && !hasFilterParameters && user.getMatchPreferences() != null) {
+            return "redirect:/dashboard" + user.getMatchPreferences();
         }
 
         model.addAttribute("user", user);
@@ -103,10 +151,12 @@ public class DashboardController {
         boolean invalidAgeBounds = lowerAge < minimumAge || upperAge > maximumAge || lowerAge > upperAge;
         boolean filterAge = minAge != null || maxAge != null;
         boolean anyRegion = selectedRegions.isEmpty();
-        List<PlayerCard> candidates = viewerAge == null || invalidAgeBounds
+        LocalDate today = LocalDate.now();
+        List<PlayerCard> candidates = !user.allowsAgeBasedMatching() || invalidAgeBounds
                 ? List.of()
                 : userRepository.findPlayerCardsExcluding(userId, allowedAges,
-                        anyRegion ? REGIONS : selectedRegions, anyRegion, filterAge, lowerAge, upperAge);
+                        anyRegion ? REGIONS : selectedRegions, anyRegion, filterAge, lowerAge, upperAge,
+                        today.minusYears(upperAge + 1L).plusDays(1), today.minusYears(lowerAge));
         Set<String> matchingGames = selectedGenres.isEmpty() || candidates.isEmpty()
                 ? Set.of() : findMatchingGames(selectedGenres);
 

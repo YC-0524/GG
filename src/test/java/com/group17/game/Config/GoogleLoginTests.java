@@ -20,6 +20,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import com.group17.game.Models.LoginConnection;
 import com.group17.game.Models.LoginConnectionRepository;
 import com.group17.game.Models.LoginMethod;
+import com.group17.game.Utilities.SignupConsent;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 
@@ -72,6 +73,7 @@ public class GoogleLoginTests {
     @Test
     void testNewGoogleUserLogin() throws Exception {
         provideValidGoogleUser();
+        SignupConsent.start(request, LoginMethod.GOOGLE);
 
         when(loginConnectionRepository.findByLoginID("google-google-123"))
                 .thenReturn(null);
@@ -91,7 +93,16 @@ public class GoogleLoginTests {
 
         verify(userRepository).save(any(User.class));
         verify(loginConnectionRepository).save(any(LoginConnection.class));
-        assertEquals("/dashboard", response.getRedirectedUrl());
+        assertEquals("/player-setup", response.getRedirectedUrl());
+    }
+
+    @Test
+    void newGoogleUserWithoutConsentIsNotCreated() throws Exception {
+        provideValidGoogleUser();
+        successHandler.onAuthenticationSuccess(request, response, authentication);
+        verify(userRepository, never()).save(any(User.class));
+        verify(loginConnectionRepository, never()).save(any(LoginConnection.class));
+        assertEquals(SignupConsent.REQUIRED_REDIRECT, response.getRedirectedUrl());
     }
 
     // Test 2: An already linked Google user should be logged in.
@@ -99,9 +110,10 @@ public class GoogleLoginTests {
     void testExistingGoogleUserLogin() throws Exception {
         provideValidGoogleUser();
 
-        User existingUser = mock(User.class);
-        when(existingUser.getId()).thenReturn(10L);
-        when(existingUser.getRole()).thenReturn(com.group17.game.Models.UserRole.USER);
+        User existingUser = new User("TestUser", "test@gmail.com", "a".repeat(64));
+        existingUser.setId(10L);
+        existingUser.updateAge(21, false);
+        existingUser.completePlayerSetup();
 
         LoginConnection connection = new LoginConnection(
                 "google-google-123",
@@ -129,9 +141,9 @@ public class GoogleLoginTests {
     void testExistingEmailGetsLinkedToGoogle() throws Exception {
         provideValidGoogleUser();
 
-        User existingUser = mock(User.class);
-        when(existingUser.getId()).thenReturn(20L);
-        when(existingUser.getRole()).thenReturn(com.group17.game.Models.UserRole.USER);
+        User existingUser = new User("TestUser", "test@gmail.com", "a".repeat(64));
+        existingUser.setId(20L);
+        existingUser.updateAge(21, false);
 
         when(loginConnectionRepository.findByLoginID("google-google-123"))
                 .thenReturn(null);
@@ -144,7 +156,7 @@ public class GoogleLoginTests {
 
         verify(userRepository, never()).save(any(User.class));
         verify(loginConnectionRepository).save(any(LoginConnection.class));
-        assertEquals("/dashboard", response.getRedirectedUrl());
+        assertEquals("/player-setup", response.getRedirectedUrl());
     }
 
     // Test 4: Google login should be rejected if the email is not verified.
@@ -196,6 +208,7 @@ public class GoogleLoginTests {
     @Test
     void testGoogleLoginCreatesAuthenticatedSession() throws Exception {
         provideValidGoogleUser();
+        SignupConsent.start(request, LoginMethod.GOOGLE);
 
         when(loginConnectionRepository.findByLoginID("google-google-123"))
                 .thenReturn(null);
@@ -222,6 +235,6 @@ public class GoogleLoginTests {
         assertNotNull(context);
         assertTrue(context.getAuthentication().isAuthenticated());
         assertEquals(30L, context.getAuthentication().getPrincipal());
-        assertEquals("/dashboard", response.getRedirectedUrl());
+        assertEquals("/player-setup", response.getRedirectedUrl());
     }
 }

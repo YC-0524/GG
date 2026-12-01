@@ -18,17 +18,18 @@ import com.group17.game.Models.RequestStatus;
 import com.group17.game.Models.SosPostRepository;
 import com.group17.game.Models.SosReply;
 import com.group17.game.Models.SosReplyRepository;
+import com.group17.game.Models.SosReportRepository;
 import com.group17.game.Models.SosStatus;
 import com.group17.game.Models.SuspensionRequest;
 import com.group17.game.Models.SuspensionRequestRepository;
 import com.group17.game.Models.User;
+import com.group17.game.Models.UserReportRepository;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.AccessService;
 import com.group17.game.Utilities.GroupChatService;
 import com.group17.game.Utilities.MatchService;
-
 
 @Controller
 @RequestMapping("/dashboard/admin")
@@ -41,12 +42,14 @@ public class AdminController {
     private final GameEntryRepository gameEntryRepository;
     private final SosPostRepository sosPostRepository;
     private final MatchService matchService;
+    private final UserReportRepository reportRepository;
     private final SosReplyRepository sosReplyRepository;
+    private final SosReportRepository sosReportRepository;
     private final GroupChatService groupChatService;
 
-    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access,
+    public AdminController(UserRepository userRepository, SuspensionRequestRepository requestRepository, AccessService access, SosReportRepository sosReportRepository,
         LoginConnectionRepository loginConnectionRepository, PlayerLikeRepository playerLikeRepository, GameEntryRepository gameEntryRepository,
-        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository,
+        MatchService matchService, SosPostRepository sosPostRepository, SosReplyRepository sosReplyRepository, UserReportRepository reportRepository,
         GroupChatService groupChatService) {
         this.userRepository = userRepository;
         this.requestRepository = requestRepository;
@@ -56,7 +59,9 @@ public class AdminController {
         this.gameEntryRepository = gameEntryRepository;
         this.sosPostRepository = sosPostRepository;
         this.matchService = matchService;
+        this.reportRepository = reportRepository;
         this.sosReplyRepository = sosReplyRepository;
+        this.sosReportRepository = sosReportRepository;
         this.groupChatService = groupChatService;
     }
 
@@ -132,6 +137,8 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
+        reportRepository.deleteByReportedUser_Id(id);
+        reportRepository.deleteByUser_Id(id);
         loginConnectionRepository.deleteByUserID(id);
         requestRepository.deleteByTargetUserId(id);
         playerLikeRepository.deleteBySenderId(id);
@@ -146,15 +153,17 @@ public class AdminController {
         for (SosReply reply : sosReplyRepository.findByAuthorIdAndHelpfulTrue(id)) {
             reply.getPost().setStatus(SosStatus.OPEN);
         }
-        // their replies, and other players' replies on their posts, must go before the posts
+        sosReportRepository.deleteByReporterId(id);
+        sosReportRepository.deleteByPostAuthorId(id);
+        sosReportRepository.deleteByReplyAuthorId(id);
+        // their replies, and other players' replies on their posts, must go before the posts 
         sosReplyRepository.deleteByAuthorId(id);
         sosReplyRepository.deleteByPostAuthorId(id);
         sosPostRepository.deleteByAuthorId(id);
-
+        
         userRepository.delete(target);
         return "redirect:/dashboard/admin";
     }
-
 
     // helper functions
 

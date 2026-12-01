@@ -24,6 +24,7 @@ import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Models.UserStatus;
 import com.group17.game.Utilities.HashUtil;
+import com.group17.game.Utilities.SignupConsent;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -77,6 +78,7 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             Authentication authentication)
             throws IOException, ServletException {
 
+        boolean consented = SignupConsent.consume(request, LoginMethod.GOOGLE);
         OAuth2User googleUser = (OAuth2User) authentication.getPrincipal();
 
         // Get Google's unique account ID and email.
@@ -122,6 +124,12 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             user = userRepository.findByEmail(email);
 
             if (user == null) {
+                if (!consented) {
+                    SecurityContextHolder.clearContext();
+                    securityContextRepository.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
+                    response.sendRedirect(SignupConsent.REQUIRED_REDIRECT);
+                    return;
+                }
 
                 // Create a unique username.
                 String username = name;
@@ -155,6 +163,7 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
                     user.setAvatar(avatar);
                 }
 
+                user.recordProfileConsent();
                 userRepository.save(user);
             }
         }
@@ -205,7 +214,6 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
                 response
         );
 
-        // Redirect to the GG dashboard after successful login.
-        response.sendRedirect("/dashboard");
+        response.sendRedirect(user.needsPlayerSetup() ? "/player-setup" : "/dashboard");
     }
 }

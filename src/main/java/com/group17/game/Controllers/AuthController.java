@@ -42,6 +42,7 @@ import com.group17.game.Models.SecurityAnswerRepository;
 import com.group17.game.Models.User;
 import com.group17.game.Models.UserRepository;
 import com.group17.game.Utilities.HashUtil;
+import com.group17.game.Utilities.SignupConsent;
 import com.group17.game.Utilities.PasswordPolicy;
 import com.group17.game.Utilities.SecurityQuestions;
 import com.group17.game.Models.UserStatus;
@@ -230,14 +231,37 @@ public class AuthController {
     
     
 
+    @PostMapping("/register-social")
+    public String registerSocial(@RequestParam LoginMethod provider,
+            @RequestParam(defaultValue = "false") boolean profileConsent, HttpServletRequest request) {
+        if (!profileConsent) {
+            return "redirect:" + SignupConsent.REQUIRED_REDIRECT;
+        }
+        return switch (provider) {
+            case GOOGLE -> {
+                SignupConsent.start(request, provider);
+                yield "redirect:/oauth2/authorization/google";
+            }
+            case DISCORD -> {
+                SignupConsent.start(request, provider);
+                yield "redirect:" + DISCORD_OAUTH_URI;
+            }
+            default -> "redirect:/auth/register";
+        };
+    }
+
     @PostMapping("/register-email")
     public String registerNewAccountViaEmail(
             @RequestParam String username,
             @RequestParam String email,
             @RequestParam String password,
             @RequestParam String confirmPassword,
+            @RequestParam(defaultValue = "false") boolean profileConsent,
             HttpServletRequest request,
             HttpServletResponse response) {
+        if (!profileConsent) {
+            return "redirect:" + SignupConsent.REQUIRED_REDIRECT;
+        }
         try {
             if (userRepository.findByEmail(email) != null) {
                 return "redirect:/auth/register?error=Email already registered";
@@ -261,7 +285,9 @@ public class AuthController {
             // saves user into one transaction
             // if anything fails, everything is rolled back
             User newUser = transactionTemplate.execute(status -> {
-                User savedUser = userRepository.save(new User(username, email, passwordHash));
+                User user = new User(username, email, passwordHash);
+                user.recordProfileConsent();
+                User savedUser = userRepository.save(user);
 
                 for (int i = 0; i < questions.size(); i++) {
                     String answerHash = SecurityQuestions.hashAnswer(savedUser.getId(), answers.get(i));
@@ -299,6 +325,7 @@ public class AuthController {
     @GetMapping("/discord/callback")
     public String loginWithDiscord(@Nullable @RequestParam("code") String code, HttpServletRequest request,
             HttpServletResponse response, @Nullable @RequestParam("error") String error) {  
+        boolean consented = SignupConsent.consume(request, LoginMethod.DISCORD);
         if (error != null || code == null) {
             return loginError(DISCORD_CANCELLED);
         }
@@ -343,14 +370,16 @@ public class AuthController {
 
         User user = userRepository.findByEmail(discordUser.getEmail());
         if (user == null) {
-            // create new user
-
+            if (!consented) {
+                return "redirect:" + SignupConsent.REQUIRED_REDIRECT;
+            }
             try {
                 user = new User(discordUser.getUsername(), discordUser.getEmail(),
                         HashUtil.sha256Hash(HashUtil.generateRandomHash()));
                 // https://docs.discord.com/developers/reference#image-formatting
                 user.setAvatar(
                         "https://cdn.discordapp.com/avatars/" + discordUser.getId() + "/" + discordUser.getAvatar());
+                user.recordProfileConsent();
                 userRepository.save(user);
 
                 forceResetPasswordFlow(user);
@@ -379,7 +408,7 @@ public class AuthController {
             }
         }
 
-        return "redirect:/dashboard";
+        return user.needsPlayerSetup() ? "redirect:/player-setup" : "redirect:/dashboard";
     }
 
     @PostMapping("/login-email")

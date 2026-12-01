@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Matches | GAME GANG</title>
+    <title>Chats | GAME GANG</title>
     <link rel="stylesheet" href="/css/style.css">
     <link rel="stylesheet" href="/css/matches.css">
     <script src="/js/matches.js" defer></script>
@@ -14,7 +14,7 @@
     <div class="app-container">
         <nav th:replace="~{sideNavigation :: sideNavigation(selectedNav='matches')}"></nav>
         <main class="matches-page">
-            <h1>Matches</h1>
+            <h1>Chats</h1>
             <p class="muted-text">Players who liked you back. Open a chat to plan a game.</p>
             <p><a href="/groups">Group chats</a></p>
 
@@ -29,7 +29,7 @@
             <p class="error-message" role="alert" th:if="${param.error != null}" th:text="${param.error}"></p>
 
             <p th:if="${#lists.isEmpty(matches)}" class="matches-empty">
-                No matches yet. When someone you liked likes you back, they'll show up here.
+                No chats yet. When someone you liked likes you back, you can chat with them here.
                 <a href="/dashboard">Find players</a>
             </p>
 

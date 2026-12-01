@@ -1,0 +1,15 @@
+<body>
+    <!-- this reuses reporting styling since they're basically the same -->
+    <div th:fragment="blockButton(user)" class="block-wrapper">
+        <button type="button" class="report-button" onclick="displayBlock(this)">Block</button>
+
+        <div class="block-popup" style="display: none;">
+            <form method="POST" th:action="@{/profile/{id}/block(id=${user.id})}" class="report-form">
+                <h2>Block</h2>
+                <span th:text="'Are you sure you want to block ' + ${user.username} + '?'">Block confirmation.</span>
+                <button type="submit">Submit</button>
+                <button type="button" onclick="hideBlock(this)">Cancel</button>
+            </form>
+        </div>
+    </div>
+</body>

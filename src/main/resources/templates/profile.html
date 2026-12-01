@@ -6,9 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:text="${profile.username} + ' | GAMG GANG'">Proifle | GAME GANG</title>
     <link rel="stylesheet" href="/css/style.css">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <link rel="stylesheet" href="/css/profile.css">
+    <link rel="stylesheet" href="/css/matchDialog.css">
     <script src="/js/profileUsername.js" defer></script>
     <script src="/js/profileAvatar.js" defer></script>
+    <link rel="stylesheet" th:href="@{/css/report.css}">
+    <script th:src="@{/js/report.js}" defer></script>
+    <script src="/js/profileLike.js" defer></script>
 </head>
 
 <body>
@@ -25,7 +31,8 @@
                     <span class="avatar-overlay" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                             stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                            <path
+                                d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
                             <circle cx="12" cy="13" r="3" />
                         </svg>
                         Change
@@ -52,7 +59,8 @@
                             </button>
                             <span th:unless="${canChangeUsername}" th:text="${profile.username}">John Doe</span>
                         </h1>
-                        <span th:if="${canChangeUsername}" id="username-hint" class="username-hint">Click to change your username</span>
+                        <span th:if="${canChangeUsername}" id="username-hint" class="username-hint">Click to change your
+                            username</span>
                         <span th:unless="${canChangeUsername}" class="muted-text"
                             th:text="'You can change your username again on ' + ${nextUsernameChange}"></span>
                     </div>
@@ -68,18 +76,42 @@
                             aria-describedby="username-rules" required />
                         <button type="submit">Save</button>
                         <button type="button" id="username-cancel">Cancel</button>
-                        <span id="username-rules" class="username-rules">3–20 letters, numbers or underscores. You can change it once every 30 days.</span>
+                        <span id="username-rules" class="username-rules">3–20 letters, numbers or underscores. You can
+                            change it once every 30 days.</span>
                     </form>
+                </div>
+
+                <!-- Like another player from their profile (Search Users / Search Games).
+                     Uses the same Like as the dashboard (US 47). -->
+                <div th:if="${likeState != null}" id="profile-like" class="profile-like"
+                    th:attr="data-player-id=${profile.id}">
+                    <button type="button" id="profile-like-button" class="profile-like-button"
+                        th:hidden="${likeState != 'like'}">
+                        <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                            <path d="M24 42L7 25C-5 12 13-2 24 11C35-2 53 12 41 25Z" fill="currentColor" />
+                        </svg>
+                        <span>Like</span>
+                    </button>
+                    <span id="profile-liked" class="profile-like-note" th:hidden="${likeState != 'liked'}">
+                        Liked. You'll match if they like you back.
+                    </span>
+                    <a id="profile-chat-link" class="profile-chat-link" th:hidden="${likeState != 'matched'}"
+                        th:href="${matchId != null} ? @{/matches/{id}(id=${matchId})} : @{/matches}">Matched · Open chat</a>
+                    <p id="profile-like-error" class="profile-like-error" role="alert"></p>
                 </div>
             </section>
 
-            <p class="success-message" role="status" th:if="${isOwner and param.passwordChanged != null}">Your password has been updated.</p>
+            <p class="success-message" role="status" th:if="${isOwner and param.passwordChanged != null}">Your password
+                has been updated.</p>
             <p class="success-message" role="status" th:if="${isOwner and param.usernameChanged != null}"
-                th:text="'Your username has been updated. You can change your username again on ' + ${nextUsernameChange}">Your username has been updated.</p>
-            <p class="error-message" role="alert" th:if="${isOwner and param.usernameError != null}" th:text="${param.usernameError}"></p>
-            <p class="success-message" role="status" th:if="${isOwner and param.avatarChanged != null}">Profile picture updated</p>
-            <p class="error-message" role="alert" th:if="${isOwner and param.avatarError != null}" th:text="${param.avatarError}"
-                data-avatar-error></p>
+                th:text="'Your username has been updated. You can change your username again on ' + ${nextUsernameChange}">
+                Your username has been updated.</p>
+            <p class="error-message" role="alert" th:if="${isOwner and param.usernameError != null}"
+                th:text="${param.usernameError}"></p>
+            <p class="success-message" role="status" th:if="${isOwner and param.avatarChanged != null}">Profile picture
+                updated</p>
+            <p class="error-message" role="alert" th:if="${isOwner and param.avatarError != null}"
+                th:text="${param.avatarError}" data-avatar-error></p>
 
             <section th:if="${canChangeAvatar}" id="avatar-panel" class="profile-section avatar-panel"
                 aria-labelledby="avatar-panel-title" hidden>
@@ -92,8 +124,8 @@
                         </div>
                         <div class="avatar-form-fields">
                             <label for="avatar-input">Choose an image</label>
-                            <input type="file" name="avatar" id="avatar-input"
-                                accept="image/jpeg,image/png,image/webp" aria-describedby="avatar-rules" required />
+                            <input type="file" name="avatar" id="avatar-input" accept="image/jpeg,image/png,image/webp"
+                                aria-describedby="avatar-rules" required />
                             <span id="avatar-rules" class="muted-text avatar-rules">
                                 JPG, PNG or WebP, up to 2 MB and at least 128 × 128 px. It will be cropped to a square.
                                 You can change it once a day.
@@ -109,11 +141,26 @@
             </section>
 
             <section class="profile-section">
-                <div th:replace="~{activityStatus :: activityStatus(${user.activityStatus})}"></div>
+                <div th:replace="~{activityStatus :: activityStatus(${profile.activityStatus})}"></div>
                 <span th:text="'Joined GG on ' + ${#dates.format(profile.registered, 'yyyy-MM-dd')}"></span>
+                <span th:text="'Helpful SOS answers: ' + ${helpfulAnswers}">Helpful SOS answers: 0</span>
                 <span th:replace="~{roleBadge :: roleBadge(${profile.role})}"></span>
                 <div th:replace="~{profileTags :: profileTags(${tags})}" th:hidden="{#lists.isEmpty(tags)}"></div>
+                <span th:if="${profile.age != null and profile.agePublic}" th:text="|Age: ${profile.age}|"></span>
+                <span th:if="${profile.region != null}" th:text="|Region: ${profile.region.label}|"></span>
+                <a th:if="${isOwner}" th:href="@{/player-setup(edit=true)}" class="button-link">Edit player profile</a>
+                <div th:hidden="${isOwner}" class="report-buttons">
+                    <div th:replace="~{report :: report(${profile})}"></div>
+                    <div th:replace="~{blockButton :: blockButton(${profile})}"></div>
+                </div>
                 <a th:if="${isOwner}" th:href="@{/auth/change-password}" class="button-link">Change password</a>
+
+                <div th:if="${isOwner}" class="unblock-users">
+                    <div th:each="b : ${blockedUsers}" class="unblock-user">
+                        <span th:text="${b.username}"></span>
+                        <div th:replace="~{unblockButton :: unblockButton(${b})}"></div>
+                    </div>
+                </div>
             </section>
             <section class="profile-section">
                 <div class="profile-games-header">
@@ -130,6 +177,16 @@
             </section>
         </div>
     </div>
+
+    <!-- "It's a match!" after a Like on this profile (opened by profileLike.js) -->
+    <dialog th:if="${likeState == 'like'}" id="match-dialog" class="match-dialog" aria-labelledby="match-dialog-title">
+        <h2 id="match-dialog-title">It's a match!</h2>
+        <p id="match-dialog-text"></p>
+        <div class="match-dialog-actions">
+            <a id="match-dialog-link" class="match-dialog-primary" href="/matches">Send a message</a>
+            <button type="button" id="match-dialog-close">Keep browsing</button>
+        </div>
+    </dialog>
 </body>
 
 </html>

@@ -1,9 +1,11 @@
 package com.group17.game.Models;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -12,8 +14,14 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.Duration;
 
@@ -56,13 +64,60 @@ public class User {
     @Enumerated(EnumType.STRING)
     private AgeRange ageRange;
 
+    @Column(length = 2048)
+    private String matchPreferences;
+
+    public String getMatchPreferences() {
+        return matchPreferences;
+    }
+
+    private LocalDate birthDate;
+    private Instant profileConsentAt;
+
+    @Column(columnDefinition = "boolean not null default false")
+    private boolean playerSetupComplete;
+
+    public boolean needsPlayerSetup() {
+        return role == UserRole.USER && !playerSetupComplete;
+    }
+
+    public void completePlayerSetup() {
+        playerSetupComplete = true;
+    }
+
+    public boolean hasProfileConsent() {
+        return profileConsentAt != null;
+    }
+
+    public void recordProfileConsent() {
+        if (profileConsentAt == null) profileConsentAt = Instant.now();
+    }
+
+    public boolean allowsAgeBasedMatching() {
+        return getAgeRange() != null;
+    }
+
+    // Older profiles may only have a manually entered age.
     private Integer age;
+
+    @JsonIgnore
+    public LocalDate getBirthDate() {
+        return birthDate;
+    }
+
+    public void updateBirthDate(LocalDate date, boolean agePublic) {
+        this.birthDate = date;
+        this.agePublic = agePublic;
+        this.age = null;
+        this.ageRange = null;
+    }
 
     @Column(columnDefinition = "boolean not null default false")
     private boolean agePublic;
 
     public Integer getAge() {
-        return age;
+        if (birthDate == null) return age;
+        return Period.between(birthDate, LocalDate.now()).getYears();
     }
 
     public boolean isAgePublic() {
@@ -72,14 +127,18 @@ public class User {
     public void updateAge(int age, boolean agePublic) {
         this.age = age;
         this.agePublic = agePublic;
+        this.ageRange = rangeFor(age);
+    }
+
+    private static AgeRange rangeFor(int age) {
         if (age < ADULT_AGE) {
-            ageRange = AgeRange.TEEN;
+            return AgeRange.TEEN;
         } else if (age < 25) {
-            ageRange = AgeRange.AGE_18_24;
+            return AgeRange.AGE_18_24;
         } else if (age < 35) {
-            ageRange = AgeRange.AGE_25_34;
+            return AgeRange.AGE_25_34;
         } else {
-            ageRange = AgeRange.AGE_35_PLUS;
+            return AgeRange.AGE_35_PLUS;
         }
     }
 
@@ -87,7 +146,7 @@ public class User {
     private Region region;
 
     public AgeRange getAgeRange() {
-        return ageRange;
+        return birthDate == null ? ageRange : rangeFor(getAge());
     }
 
     public void setAgeRange(AgeRange ageRange) {
@@ -132,6 +191,10 @@ public class User {
     // Moderator resets don't set this
     @Column(name = "avatar_changed_at")
     private Instant avatarChangedAt;
+    
+    @Column(name = "blocked_users")
+    @ElementCollection(fetch = FetchType.EAGER)
+    private List<Long> blockedUsers = new ArrayList<>();
 
     // empty constructor, needed for springboot initializers
     public User() {
@@ -163,6 +226,10 @@ public class User {
         return id;
     }
 
+    public List<Long> getBlockedUsers() {
+        return this.blockedUsers;
+    }
+
     public String getUsername() {
         return username;
     }
@@ -191,6 +258,10 @@ public class User {
         return this.role;
     }
 
+    public boolean hasBlockedUser(Long otherUserID) {
+        return this.blockedUsers.contains(otherUserID);
+    }
+
     // status getters
     public UserStatus getStatus() {
         return status;
@@ -206,6 +277,26 @@ public class User {
 
     public boolean isManualStatusOverride() {
         return manualStatusOverride;
+    }
+
+    public void setBlockedUsers(List<Long> blocked) {
+        this.blockedUsers = blocked;
+    }
+
+    public void blockUser(Long userID) {
+        if (blockedUsers.contains(userID)) {
+            return;
+        }
+        
+        this.blockedUsers.add(userID);
+    }
+
+    public void unblockUser(Long userID) {
+        if (!blockedUsers.contains(userID)) {
+            return;
+        }
+        
+        this.blockedUsers.remove(userID);
     }
 
     public void setManualStatusOverride(boolean manualStatusOverride) {
