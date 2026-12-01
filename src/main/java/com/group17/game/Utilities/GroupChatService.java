@@ -191,10 +191,11 @@ public class GroupChatService {
         GroupChat group = groups.findByIdForUpdate(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        if (group.getCreator().getId() != userId)
-            throw new IllegalArgumentException(ONLY_CREATOR);
+        // membership first, so a non-member can't tell the group exists
         if (members.findByGroupChatIdAndUserId(groupId, userId).isEmpty())
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (group.getCreator().getId() != userId)
+            throw new IllegalArgumentException(ONLY_CREATOR);
 
         Set<Long> wanted = distinct(ids);
         if (wanted.isEmpty()) throw new IllegalArgumentException(PICK_SOMEONE);
@@ -222,9 +223,29 @@ public class GroupChatService {
     public String leave(long groupId, long userId) {
         GroupChat group = groups.findByIdForUpdate(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        // non-members get the same 404 as a missing group, so the name isn't shown to them
+        if (members.findByGroupChatIdAndUserId(groupId, userId).isEmpty())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         String name = group.getName();
         removeLockedMember(group, userId);
         return name;
+    }
+
+    // When two players unmatch, whoever was invited through that match leaves the other's groups:
+    // in a group the first player started, the second player is removed, and the other way round.
+    // Groups started by someone else stay as they are.
+    @Transactional
+    public void removeAfterUnmatch(long firstId, long secondId) {
+        for (GroupMember mine : List.copyOf(members.findForUser(firstId))) {
+            GroupChat group = groups.findByIdForUpdate(mine.getGroupChat().getId()).orElse(null);
+            if (group == null) continue;
+            long creatorId = group.getCreator().getId();
+            if (creatorId == firstId) {
+                removeLockedMember(group, secondId);
+            } else if (creatorId == secondId) {
+                removeLockedMember(group, firstId);
+            }
+        }
     }
 
     @Transactional(readOnly = true)
