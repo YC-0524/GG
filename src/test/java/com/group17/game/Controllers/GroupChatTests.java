@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.group17.game.Models.AgeRange;
 import com.group17.game.Models.GroupChatRepository;
 import com.group17.game.Models.GroupMemberRepository;
 import com.group17.game.Models.GroupMessageRepository;
@@ -54,7 +55,9 @@ class GroupChatTests {
 
     // helper functions
     private User register(String name) {
-        return users.saveAndFlush(new User(name, name + "@example.com", "a".repeat(64)));
+        User user = new User(name, name + "@example.com", "a".repeat(64));
+        user.setAgeRange(AgeRange.AGE_18_24);
+        return users.saveAndFlush(user);
     }
 
     private RequestPostProcessor loginAs(User user) {

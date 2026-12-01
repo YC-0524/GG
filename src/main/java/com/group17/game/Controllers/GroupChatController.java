@@ -2,7 +2,7 @@ package com.group17.game.Controllers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-
+import java.time.Instant;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -82,11 +82,18 @@ public class GroupChatController {
         return "redirect:/groups/" + groupId;
     }
 
-    // The chat page asks for new messages every few seconds. 404 if the player isn't in the group.
+    
+        // The chat page asks for new messages every few seconds. 404 if the player isn't in the group.
+    // afterCreatedAt (timestamp window) is what the page sends; after (message id) still works too.
     @GetMapping("/{groupId}/messages")
     @ResponseBody
     public List<GroupMessageView> newMessages(@PathVariable long groupId,
-            @RequestParam(name = "after", defaultValue = "0") long after, @CurrentUser User user) {
+            @RequestParam(name = "after", defaultValue = "0") long after,
+            @RequestParam(name = "afterCreatedAt", required = false) Instant afterCreatedAt,
+            @CurrentUser User user) {
+        if (afterCreatedAt != null) {
+            return groupChatService.newMessages(groupId, user.getId(), afterCreatedAt);
+        }
         return groupChatService.newMessages(groupId, user.getId(), after);
     }
 

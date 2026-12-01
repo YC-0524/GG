@@ -145,7 +145,7 @@ public class GroupChatService {
 
     @Transactional
     public List<GroupMessageView> newMessages(long groupId, long userId, Instant afterCreatedAt) {
-        GroupChat group = groups.findByIdForUpdate(groupId)
+                groups.findByIdForUpdate(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         GroupMember me = members.findByGroupChatIdAndUserId(groupId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -162,10 +162,12 @@ public class GroupChatService {
         return views;
     }
 
-    // compatibility overload for existing callers/tests
+    // polling by message id: only messages newer than afterId
     @Transactional
     public List<GroupMessageView> newMessages(long groupId, long userId, long afterId) {
-        return newMessages(groupId, userId, null);
+        return newMessages(groupId, userId, (Instant) null).stream()
+                .filter(view -> view.id() > afterId)
+                .toList();
     }
 
     @Transactional
@@ -257,11 +259,7 @@ public class GroupChatService {
         }
     }
 
-    private void removeMember(GroupChat staleGroup, long userId) {
-        GroupChat group = groups.findByIdForUpdate(staleGroup.getId()).orElse(null);
-        if (group != null) removeLockedMember(group, userId);
-    }
-
+    
     private Map<Long, User> activeMatchUsers(long userId) {
         Map<Long, User> result = new LinkedHashMap<>();
         for (PlayerMatch match : matches.findActiveForUser(userId)) {
