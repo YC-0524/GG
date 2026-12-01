@@ -99,6 +99,36 @@ public class RawgService {
         return previous.isEmpty() || previous.get().getSearchedAt().isBefore(Instant.now().minus(REFRESH_AFTER));
     }
 
+    // Titles to suggest while a player types a game request (US 36).
+    public List<String> suggestNames(String query) {
+        if (query == null || query.strip().length() < 2) {
+            return List.of();
+        }
+        return search(query).stream().map(RawgGame::getName).limit(8).toList();
+    }
+
+    // True when RAWG has a title containing the requested name (US 36).
+    // If no API key is configured or RAWG cannot be reached, don't claim "not found".
+    public boolean hasMatch(String gameName) {
+        if (gameName == null || gameName.isBlank() || apiKey == null || apiKey.isBlank()) {
+            return true;
+        }
+        String text = gameName.strip();
+        String key = text.toLowerCase(Locale.ROOT);
+        boolean refreshRequired = needsFetch(key);
+        List<RawgGame> results = search(text);
+
+        // A failed refresh isn't recorded in rawg_searches, so we can distinguish an outage
+        // from a successful search that returned no matching title.
+        if (refreshRequired && needsFetch(key)) {
+            return true;
+        }
+
+        String wanted = text.toLowerCase(Locale.ROOT);
+        return results.stream()
+                .anyMatch(game -> game.getName().toLowerCase(Locale.ROOT).contains(wanted));
+    }
+
     private void fetchAndSave(String query) {
         URI uri = UriComponentsBuilder.fromUriString(BASE_URL)
                 .queryParam("key", apiKey)

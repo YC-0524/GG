@@ -82,7 +82,12 @@
 
                 <tbody>
                     <tr th:each="request : ${gameRequests}">
-                        <td th:text="${request.gameName}"></td>
+                        <td>
+                            <span th:text="${request.gameName}"></span>
+                            <br th:if="${request.notFoundInRawg}">
+                            <strong class="rawg-flag" th:if="${request.notFoundInRawg}"
+                                style="color: #ff6b6b;">Not found in RAWG</strong>
+                        </td>
                         <td th:text="${request.genre}"></td>
                         <td th:text="${request.gameMode}"></td>
 

@@ -1,5 +1,7 @@
 package com.group17.game.Controllers;
 
+import java.util.List;
+
 import com.group17.game.Models.CatalogGame;
 import com.group17.game.Models.CatalogGameRepository;
 import com.group17.game.Models.CurrentUser;
@@ -10,6 +12,7 @@ import com.group17.game.Models.User;
 import com.group17.game.Models.UserRole;
 import com.group17.game.Utilities.AccessService;
 import com.group17.game.Utilities.GameCatalog;
+import com.group17.game.Utilities.RawgService;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -21,20 +24,23 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/game-requests")
 public class GameRequestController {
 
-    // Marks a request that was started from the Search Games page
+    // Marks a request that was started from the Search Games page.
     static final String FROM_SEARCH = "search";
 
     private final GameRequestRepository gameRequestRepository;
     private final CatalogGameRepository catalogGameRepository;
     private final AccessService accessService;
+    private final RawgService rawgService;
 
     public GameRequestController(
             GameRequestRepository gameRequestRepository,
             CatalogGameRepository catalogGameRepository,
-            AccessService accessService) {
+            AccessService accessService,
+            RawgService rawgService) {
         this.gameRequestRepository = gameRequestRepository;
         this.catalogGameRepository = catalogGameRepository;
         this.accessService = accessService;
+        this.rawgService = rawgService;
     }
 
     // Shows the form for requesting a missing game.
@@ -48,8 +54,16 @@ public class GameRequestController {
         model.addAttribute("gameName", gameName == null ? "" : gameName.strip());
         model.addAttribute("fromSearch", FROM_SEARCH.equals(from));
         model.addAttribute("user", user);
-
         return "gameRequest";
+    }
+
+    // Returns matching RAWG titles for the request form's autocomplete suggestions.
+    @GetMapping("/suggestions")
+    @ResponseBody
+    public List<String> suggestions(
+            @RequestParam(name = "q", defaultValue = "") String query,
+            @CurrentUser User user) {
+        return rawgService.suggestNames(query);
     }
 
     // Submits a new game request.
@@ -74,11 +88,13 @@ public class GameRequestController {
         genre = genre.strip();
         gameMode = gameMode.strip();
 
+        // Required text fields must be present before creating a request.
         if (gameName.isBlank() || genre.isBlank() || gameMode.isBlank()) {
             redirect.addFlashAttribute("error", "Please complete all required fields.");
             return backToForm;
         }
 
+        // Requests are only for games that are not already approved or pending.
         if (GameCatalog.findGame(gameName).isPresent()
                 || catalogGameRepository.existsByGameNameIgnoreCase(gameName)) {
             redirect.addFlashAttribute("error", "This game is already in the catalogue.");
@@ -91,6 +107,7 @@ public class GameRequestController {
             return backToStart;
         }
 
+        // Solo games always have exactly one player; validate player counts for other modes.
         if (gameMode.equalsIgnoreCase("Solo")) {
             minPlayers = 1;
             maxPlayers = 1;
@@ -101,16 +118,12 @@ public class GameRequestController {
         }
 
         GameRequest request = new GameRequest(
-                gameName,
-                genre,
-                gameMode,
-                minPlayers,
-                maxPlayers,
+                gameName, genre, gameMode, minPlayers, maxPlayers,
                 description == null ? "" : description.strip(),
-                user.getId(),
-                user.getUsername()
-        );
+                user.getId(), user.getUsername());
 
+        // Only flag a request when a successful RAWG lookup found no matching title.
+        request.setNotFoundInRawg(!rawgService.hasMatch(gameName));
         gameRequestRepository.save(request);
 
         redirect.addFlashAttribute("success", "Your game request is pending approval.");
@@ -124,18 +137,15 @@ public class GameRequestController {
             Authentication authentication,
             RedirectAttributes redirect) {
 
-        accessService.requireRole(
-                authentication, UserRole.MODERATOR, UserRole.ADMIN);
+        accessService.requireRole(authentication, UserRole.MODERATOR, UserRole.ADMIN);
 
         GameRequest request = gameRequestRepository.findById(id).orElse(null);
-
         if (request == null || request.getStatus() != RequestStatus.PENDING) {
             redirect.addFlashAttribute("error", "This request could not be approved.");
             return "redirect:/dashboard/moderator";
         }
 
         String gameName = request.getGameName().strip();
-
         if (GameCatalog.findGame(gameName).isEmpty()
                 && !catalogGameRepository.existsByGameNameIgnoreCase(gameName)) {
             catalogGameRepository.save(new CatalogGame(gameName));
@@ -143,7 +153,6 @@ public class GameRequestController {
 
         request.setStatus(RequestStatus.APPROVED);
         gameRequestRepository.save(request);
-
         redirect.addFlashAttribute("success", gameName + " was added to the catalogue.");
         return "redirect:/dashboard/moderator";
     }
@@ -155,11 +164,9 @@ public class GameRequestController {
             Authentication authentication,
             RedirectAttributes redirect) {
 
-        accessService.requireRole(
-                authentication, UserRole.MODERATOR, UserRole.ADMIN);
+        accessService.requireRole(authentication, UserRole.MODERATOR, UserRole.ADMIN);
 
         GameRequest request = gameRequestRepository.findById(id).orElse(null);
-
         if (request == null || request.getStatus() != RequestStatus.PENDING) {
             redirect.addFlashAttribute("error", "This request could not be closed.");
             return "redirect:/dashboard/moderator";
@@ -167,7 +174,6 @@ public class GameRequestController {
 
         request.setStatus(RequestStatus.CLOSED);
         gameRequestRepository.save(request);
-
         redirect.addFlashAttribute("success", "Game request closed.");
         return "redirect:/dashboard/moderator";
     }
