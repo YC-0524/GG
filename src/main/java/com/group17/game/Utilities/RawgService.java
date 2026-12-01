@@ -108,13 +108,24 @@ public class RawgService {
     }
 
     // True when RAWG has a title containing the requested name (US 36).
-    // If no RAWG key is configured we can't check, so we don't claim "not found".
+    // If no API key is configured or RAWG cannot be reached, don't claim "not found".
     public boolean hasMatch(String gameName) {
         if (gameName == null || gameName.isBlank() || apiKey == null || apiKey.isBlank()) {
             return true;
         }
-        String wanted = gameName.strip().toLowerCase(Locale.ROOT);
-        return search(gameName).stream()
+        String text = gameName.strip();
+        String key = text.toLowerCase(Locale.ROOT);
+        boolean refreshRequired = needsFetch(key);
+        List<RawgGame> results = search(text);
+
+        // A failed refresh isn't recorded in rawg_searches, so we can distinguish an outage
+        // from a successful search that returned no matching title.
+        if (refreshRequired && needsFetch(key)) {
+            return true;
+        }
+
+        String wanted = text.toLowerCase(Locale.ROOT);
+        return results.stream()
                 .anyMatch(game -> game.getName().toLowerCase(Locale.ROOT).contains(wanted));
     }
 

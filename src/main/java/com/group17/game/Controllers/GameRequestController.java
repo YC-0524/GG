@@ -24,6 +24,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/game-requests")
 public class GameRequestController {
 
+    // Marks a request that was started from the Search Games page.
     static final String FROM_SEARCH = "search";
 
     private final GameRequestRepository gameRequestRepository;
@@ -42,6 +43,7 @@ public class GameRequestController {
         this.rawgService = rawgService;
     }
 
+    // Shows the form for requesting a missing game.
     @GetMapping("/new")
     public String showRequestForm(
             @RequestParam(name = "gameName", required = false) String gameName,
@@ -55,6 +57,7 @@ public class GameRequestController {
         return "gameRequest";
     }
 
+    // Returns matching RAWG titles for the request form's autocomplete suggestions.
     @GetMapping("/suggestions")
     @ResponseBody
     public List<String> suggestions(
@@ -63,6 +66,7 @@ public class GameRequestController {
         return rawgService.suggestNames(query);
     }
 
+    // Submits a new game request.
     @PostMapping("")
     public String submitRequest(
             @CurrentUser User user,
@@ -75,6 +79,7 @@ public class GameRequestController {
             @RequestParam(name = "from", required = false) String from,
             RedirectAttributes redirect) {
 
+        // Players who started on Search Games go back there; everyone else goes to Manage My Games.
         boolean fromSearch = FROM_SEARCH.equals(from);
         String backToStart = fromSearch ? "redirect:/search" : "redirect:/games";
         String backToForm = fromSearch ? "redirect:/game-requests/new?from=search" : "redirect:/game-requests/new";
@@ -83,11 +88,13 @@ public class GameRequestController {
         genre = genre.strip();
         gameMode = gameMode.strip();
 
+        // Required text fields must be present before creating a request.
         if (gameName.isBlank() || genre.isBlank() || gameMode.isBlank()) {
             redirect.addFlashAttribute("error", "Please complete all required fields.");
             return backToForm;
         }
 
+        // Requests are only for games that are not already approved or pending.
         if (GameCatalog.findGame(gameName).isPresent()
                 || catalogGameRepository.existsByGameNameIgnoreCase(gameName)) {
             redirect.addFlashAttribute("error", "This game is already in the catalogue.");
@@ -100,6 +107,7 @@ public class GameRequestController {
             return backToStart;
         }
 
+        // Solo games always have exactly one player; validate player counts for other modes.
         if (gameMode.equalsIgnoreCase("Solo")) {
             minPlayers = 1;
             maxPlayers = 1;
@@ -114,6 +122,7 @@ public class GameRequestController {
                 description == null ? "" : description.strip(),
                 user.getId(), user.getUsername());
 
+        // Only flag a request when a successful RAWG lookup found no matching title.
         request.setNotFoundInRawg(!rawgService.hasMatch(gameName));
         gameRequestRepository.save(request);
 
@@ -121,6 +130,7 @@ public class GameRequestController {
         return backToStart;
     }
 
+    // Approves a pending request and adds the game to the global catalogue.
     @PostMapping("/moderator/{id}/approve")
     public String approveRequest(
             @PathVariable Long id,
@@ -147,6 +157,7 @@ public class GameRequestController {
         return "redirect:/dashboard/moderator";
     }
 
+    // Closes (rejects) a pending request.
     @PostMapping("/moderator/{id}/close")
     public String closeRequest(
             @PathVariable Long id,
