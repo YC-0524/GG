@@ -96,7 +96,7 @@ class GameRequestRawgTests {
         User player = register("SuggestionPlayer", UserRole.USER);
         RawgService service = serviceWithKey();
         MockRestServiceServer rawg = fakeRawg(service);
-        rawg.expect(once(), queryParam("search", "Hollow Knight"))
+        rawg.expect(once(), queryParam("search", "Hollow%20Knight"))
                 .andRespond(withSuccess("""
                         {"results": [{"id": 8001, "name": "Hollow Knight", "genres": [], "platforms": []}]}
                         """, MediaType.APPLICATION_JSON));
@@ -114,7 +114,7 @@ class GameRequestRawgTests {
         User player = register("FlaggedPlayer", UserRole.USER);
         RawgService service = serviceWithKey();
         MockRestServiceServer rawg = fakeRawg(service);
-        rawg.expect(once(), queryParam("search", "Unreal Tournament"))
+        rawg.expect(once(), queryParam("search", "Unreal%20Tournament"))
                 .andRespond(withSuccess("""
                         {"results": [{"id": 8002, "name": "Completely Different Game", "genres": [], "platforms": []}]}
                         """, MediaType.APPLICATION_JSON));
@@ -132,7 +132,7 @@ class GameRequestRawgTests {
         User player = register("MatchedPlayer", UserRole.USER);
         RawgService service = serviceWithKey();
         MockRestServiceServer rawg = fakeRawg(service);
-        rawg.expect(once(), queryParam("search", "Hollow Knight"))
+        rawg.expect(once(), queryParam("search", "Hollow%20Knight"))
                 .andRespond(withSuccess("""
                         {"results": [{"id": 8003, "name": "Hollow Knight", "genres": [], "platforms": []}]}
                         """, MediaType.APPLICATION_JSON));
@@ -150,7 +150,7 @@ class GameRequestRawgTests {
         User player = register("OutagePlayer", UserRole.USER);
         RawgService service = serviceWithKey();
         MockRestServiceServer rawg = fakeRawg(service);
-        rawg.expect(once(), queryParam("search", "Elden Ring")).andRespond(withServerError());
+        rawg.expect(once(), queryParam("search", "Elden%20Ring")).andRespond(withServerError());
 
         submitRequest(player, "Elden Ring");
 
